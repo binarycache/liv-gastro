@@ -1,0 +1,7 @@
+.env
+.env.local
+.env.vercel
+.neon-key
+.dburl
+.secret
+cookies.txt
