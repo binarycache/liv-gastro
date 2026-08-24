@@ -1,26 +1,38 @@
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { store } from "@/lib/store";
-import type { AppointmentStatus } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return NextResponse.json(store.getAppointments());
+  const session = await getServerSession(authOptions);
+  if (!session || session.user.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+  return NextResponse.json(await store.getAppointments());
 }
 
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => ({}));
-  const { doctorId, slotId, patientName, patientEmail, patientPhone, reason } =
-    body;
-
-  if (!doctorId || !slotId || !patientName || !patientEmail) {
+  const session = await getServerSession(authOptions);
+  if (!session || session.user.role !== "PATIENT") {
     return NextResponse.json(
-      { error: "doctorId, slotId, patientName and patientEmail are required." },
+      { error: "Please log in as a patient to book an appointment." },
+      { status: 401 }
+    );
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const { doctorId, slotId, patientPhone, reason } = body;
+
+  if (!doctorId || !slotId) {
+    return NextResponse.json(
+      { error: "doctorId and slotId are required." },
       { status: 400 }
     );
   }
 
-  const slot = store.getSlot(slotId);
+  const slot = await store.getSlot(slotId);
   if (!slot) {
     return NextResponse.json({ error: "Slot not found." }, { status: 404 });
   }
@@ -31,11 +43,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const appt = store.addAppointment({
+  const appt = await store.addAppointment({
     doctorId,
     slotId,
-    patientName,
-    patientEmail,
+    patientUserId: session.user.id,
+    patientName: session.user.name ?? "",
+    patientEmail: session.user.email ?? "",
     patientPhone: patientPhone ?? "",
     reason: reason ?? "",
   });
@@ -44,6 +57,11 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const session = await getServerSession(authOptions);
+  if (!session || session.user.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+
   const body = await req.json().catch(() => ({}));
   const { id, status } = body;
   if (!id || !status) {
@@ -52,11 +70,11 @@ export async function PATCH(req: Request) {
       { status: 400 }
     );
   }
-  const valid: AppointmentStatus[] = ["pending", "confirmed", "cancelled"];
+  const valid = ["pending", "confirmed", "cancelled"];
   if (!valid.includes(status)) {
     return NextResponse.json({ error: "Invalid status." }, { status: 400 });
   }
-  const appt = store.updateAppointmentStatus(id, status);
+  const appt = await store.updateAppointmentStatus(id, status);
   if (!appt) {
     return NextResponse.json(
       { error: "Appointment not found." },

@@ -3,9 +3,15 @@ import { store } from "@/lib/store";
 import PlanCard from "@/components/PlanCard";
 import DoctorCard from "@/components/DoctorCard";
 
-export default function HomePage() {
-  const plans = store.getPlans();
-  const doctors = store.getDoctors().slice(0, 4);
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const [plans, allDoctors, subs] = await Promise.all([
+    store.getPlans(),
+    store.getDoctors(),
+    store.getSubscriptions(),
+  ]);
+  const doctors = allDoctors.slice(0, 4);
 
   return (
     <div className="space-y-14">
@@ -45,10 +51,10 @@ export default function HomePage() {
       {/* Stats */}
       <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {[
-          { label: "Specialists", value: `${store.getDoctors().length}+` },
+          { label: "Specialists", value: `${allDoctors.length}+` },
           { label: "Specialties", value: "8" },
-          { label: "Health Plans", value: "2" },
-          { label: "Subscribers", value: `${store.getSubscriptions().length}+` },
+          { label: "Health Plans", value: String(plans.length) },
+          { label: "Subscribers", value: `${subs.length}+` },
         ].map((s) => (
           <div key={s.label} className="card p-5 text-center">
             <div className="text-3xl font-bold text-brand-600">{s.value}</div>

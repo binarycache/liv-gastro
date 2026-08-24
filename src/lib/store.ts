@@ -1,152 +1,172 @@
-import { seed } from "./seed";
-import type {
-  Doctor,
-  ScheduleSlot,
-  Appointment,
-  Subscription,
-  Plan,
-} from "./types";
+import { prisma } from "./prisma";
+import type { Doctor, ScheduleSlot, Appointment, Subscription, Plan } from "./types";
 
-interface DB {
-  plans: Plan[];
-  doctors: Doctor[];
-  slots: ScheduleSlot[];
-  appointments: Appointment[];
-  subscriptions: Subscription[];
+function uid(_prefix: string): string {
+  return Math.random().toString(36).slice(2, 9);
 }
-
-const globalForDb = globalThis as unknown as { __db?: DB };
-
-function freshDb(): DB {
-  const s = seed();
-  return {
-    plans: s.plans,
-    doctors: s.doctors,
-    slots: s.slots,
-    appointments: s.appointments,
-    subscriptions: s.subscriptions,
-  };
-}
-
-const db: DB = globalForDb.__db ?? (globalForDb.__db = freshDb());
-
-function uid(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
-}
+void uid;
 
 export const store = {
   // Plans
-  getPlans: () => db.plans,
-  getPlan: (id: string) => db.plans.find((p) => p.id === id),
+  getPlans: async (): Promise<Plan[]> =>
+    prisma.plan.findMany({ orderBy: { price: "asc" } }),
+  getPlan: async (id: string): Promise<Plan | null> =>
+    prisma.plan.findUnique({ where: { id } }),
 
   // Doctors
-  getDoctors: () => db.doctors,
-  getDoctor: (id: string) => db.doctors.find((d) => d.id === id),
-  addDoctor: (data: Omit<Doctor, "id">): Doctor => {
-    const doc: Doctor = { ...data, id: uid("doc") };
-    db.doctors.push(doc);
-    return doc;
+  getDoctors: async (): Promise<Doctor[]> => prisma.doctor.findMany(),
+  getDoctor: async (id: string): Promise<Doctor | null> =>
+    prisma.doctor.findUnique({ where: { id } }),
+  addDoctor: async (data: Omit<Doctor, "id">): Promise<Doctor> =>
+    prisma.doctor.create({ data }),
+  updateDoctor: async (
+    id: string,
+    data: Partial<Doctor>
+  ): Promise<Doctor | null> => {
+    try {
+      return await prisma.doctor.update({ where: { id }, data });
+    } catch {
+      return null;
+    }
   },
-  updateDoctor: (id: string, data: Partial<Doctor>): Doctor | undefined => {
-    const idx = db.doctors.findIndex((d) => d.id === id);
-    if (idx === -1) return undefined;
-    db.doctors[idx] = { ...db.doctors[idx], ...data, id };
-    return db.doctors[idx];
-  },
-  deleteDoctor: (id: string): boolean => {
-    const before = db.doctors.length;
-    db.doctors = db.doctors.filter((d) => d.id !== id);
-    db.slots = db.slots.filter((s) => s.doctorId !== id);
-    return db.doctors.length < before;
+  deleteDoctor: async (id: string): Promise<boolean> => {
+    try {
+      await prisma.doctor.delete({ where: { id } });
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   // Schedules
-  getSlots: (doctorId?: string) =>
-    doctorId ? db.slots.filter((s) => s.doctorId === doctorId) : db.slots,
-  getSlot: (id: string) => db.slots.find((s) => s.id === id),
-  addSlot: (data: Omit<ScheduleSlot, "id" | "booked">): ScheduleSlot => {
-    const slot: ScheduleSlot = { ...data, id: uid("slot"), booked: false };
-    db.slots.push(slot);
-    return slot;
-  },
-  addSlotsBulk: (
+  getSlots: async (doctorId?: string): Promise<ScheduleSlot[]> =>
+    prisma.scheduleSlot.findMany(doctorId ? { where: { doctorId } } : undefined),
+  getSlot: async (id: string): Promise<ScheduleSlot | null> =>
+    prisma.scheduleSlot.findUnique({ where: { id } }),
+  addSlot: async (
+    data: Omit<ScheduleSlot, "id" | "booked">
+  ): Promise<ScheduleSlot> =>
+    prisma.scheduleSlot.create({ data: { ...data, booked: false } }),
+  addSlotsBulk: async (
     items: Array<Omit<ScheduleSlot, "id" | "booked">>
-  ): ScheduleSlot[] => {
-    const created: ScheduleSlot[] = [];
-    for (const item of items) {
-      const exists = db.slots.some(
-        (s) =>
-          s.doctorId === item.doctorId &&
-          s.date === item.date &&
-          s.time === item.time
-      );
-      if (!exists) created.push(store.addSlot(item));
-    }
-    return created;
+  ): Promise<number> => {
+    const res = await prisma.scheduleSlot.createMany({
+      data: items,
+      skipDuplicates: true,
+    });
+    return res.count;
   },
-  deleteSlot: (id: string): boolean => {
-    const before = db.slots.length;
-    db.slots = db.slots.filter((s) => s.id !== id);
-    return db.slots.length < before;
+  deleteSlot: async (id: string): Promise<boolean> => {
+    try {
+      await prisma.scheduleSlot.delete({ where: { id } });
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   // Appointments
-  getAppointments: (doctorId?: string) =>
-    doctorId
-      ? db.appointments.filter((a) => a.doctorId === doctorId)
-      : db.appointments,
-  getAppointment: (id: string) =>
-    db.appointments.find((a) => a.id === id),
-  addAppointment: (
+  getAppointments: async (doctorId?: string): Promise<Appointment[]> =>
+    prisma.appointment.findMany(
+      doctorId ? { where: { doctorId } } : undefined
+    ),
+  getPatientAppointments: async (userId: string): Promise<Appointment[]> =>
+    prisma.appointment.findMany({
+      where: { patientUserId: userId },
+      orderBy: { createdAt: "desc" },
+    }),
+  getAppointment: async (id: string): Promise<Appointment | null> =>
+    prisma.appointment.findUnique({ where: { id } }),
+  addAppointment: async (
     data: Omit<Appointment, "id" | "createdAt" | "status"> & {
-      status?: Appointment["status"];
+      status?: string;
     }
-  ): Appointment => {
-    const appt: Appointment = {
-      ...data,
-      status: data.status ?? "pending",
-      id: uid("appt"),
-      createdAt: new Date().toISOString(),
-    };
-    db.appointments.push(appt);
-    const slot = db.slots.find((s) => s.id === data.slotId);
-    if (slot) slot.booked = true;
-    return appt;
+  ): Promise<Appointment> => {
+    const { slotId, ...rest } = data;
+    return prisma.$transaction(async (tx) => {
+      const appt = await tx.appointment.create({
+        data: { ...rest, slotId, status: data.status ?? "pending" },
+      });
+      await tx.scheduleSlot.update({
+        where: { id: slotId },
+        data: { booked: true },
+      });
+      return appt;
+    });
   },
-  updateAppointmentStatus: (
+  updateAppointmentStatus: async (
     id: string,
-    status: Appointment["status"]
-  ): Appointment | undefined => {
-    const appt = db.appointments.find((a) => a.id === id);
-    if (!appt) return undefined;
-    appt.status = status;
-    if (status === "cancelled") {
-      const slot = db.slots.find((s) => s.id === appt.slotId);
-      if (slot) slot.booked = false;
-    }
-    return appt;
+    status: string
+  ): Promise<Appointment | null> => {
+    const existing = await prisma.appointment.findUnique({ where: { id } });
+    if (!existing) return null;
+    return prisma.$transaction(async (tx) => {
+      const appt = await tx.appointment.update({
+        where: { id },
+        data: { status },
+      });
+      if (status === "cancelled") {
+        await tx.scheduleSlot.update({
+          where: { id: appt.slotId },
+          data: { booked: false },
+        });
+      }
+      return appt;
+    });
   },
 
   // Subscriptions
-  getSubscriptions: () => db.subscriptions,
-  addSubscription: (
+  getSubscriptions: async (): Promise<Subscription[]> =>
+    prisma.subscription.findMany(),
+  getPatientSubscriptions: async (userId: string): Promise<Subscription[]> =>
+    prisma.subscription.findMany({
+      where: { patientUserId: userId },
+      orderBy: { createdAt: "desc" },
+    }),
+  addSubscription: async (
     data: Omit<
       Subscription,
       "id" | "createdAt" | "status" | "startDate" | "endDate"
     >
-  ): Subscription => {
+  ): Promise<Subscription> => {
     const now = new Date();
     const end = new Date(now);
     end.setFullYear(now.getFullYear() + 1);
-    const sub: Subscription = {
-      ...data,
-      startDate: now.toISOString().slice(0, 10),
-      endDate: end.toISOString().slice(0, 10),
-      status: "active",
-      id: uid("sub"),
-      createdAt: now.toISOString(),
-    };
-    db.subscriptions.push(sub);
-    return sub;
+    return prisma.subscription.create({
+      data: {
+        planId: data.planId,
+        planName: data.planName,
+        patientUserId: data.patientUserId ?? null,
+        patientName: data.patientName,
+        patientEmail: data.patientEmail,
+        patientPhone: data.patientPhone,
+        price: data.price,
+        startDate: now.toISOString().slice(0, 10),
+        endDate: end.toISOString().slice(0, 10),
+        status: "active",
+      },
+    });
   },
+
+  // Users (auth)
+  getUserByEmail: async (email: string) =>
+    prisma.user.findUnique({ where: { email: email.toLowerCase() } }),
+  getUserById: async (id: string) =>
+    prisma.user.findUnique({ where: { id } }),
+  createUser: async (data: {
+    email: string;
+    name: string;
+    passwordHash: string;
+    role?: string;
+    phone?: string;
+  }) =>
+    prisma.user.create({
+      data: {
+        email: data.email.toLowerCase(),
+        name: data.name,
+        passwordHash: data.passwordHash,
+        role: data.role ?? "PATIENT",
+        phone: data.phone,
+      },
+    }),
 };

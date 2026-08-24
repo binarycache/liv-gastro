@@ -6,6 +6,7 @@ const links = [
   { href: "/admin/schedules", label: "Schedules" },
   { href: "/admin/appointments", label: "Appointments" },
   { href: "/admin/subscribers", label: "Subscribers" },
+  { href: "/admin/register", label: "Add User" },
 ];
 
 export default function AdminNav() {

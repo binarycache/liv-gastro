@@ -4,4 +4,7 @@
 /build
 *.log
 .env*
+.neon-key
 .DS_Store
+
+.vercel

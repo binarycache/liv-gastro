@@ -1,14 +1,6 @@
-export type Specialty =
-  | "General Physician"
-  | "Cardiologist"
-  | "Pediatrician"
-  | "Dermatologist"
-  | "Gynecologist"
-  | "Gastroenterologist"
-  | "ENT Specialist"
-  | "Orthopedic";
+export type Specialty = string;
 
-export const SPECIALTIES: Specialty[] = [
+export const SPECIALTIES: string[] = [
   "General Physician",
   "Cardiologist",
   "Pediatrician",
@@ -38,21 +30,22 @@ export interface ScheduleSlot {
   booked: boolean;
 }
 
-export type AppointmentStatus = "pending" | "confirmed" | "cancelled";
+export type AppointmentStatus = string;
 
 export interface Appointment {
   id: string;
   doctorId: string;
   slotId: string;
+  patientUserId?: string | null;
   patientName: string;
   patientEmail: string;
   patientPhone: string;
   reason: string;
   status: AppointmentStatus;
-  createdAt: string;
+  createdAt: string | Date;
 }
 
-export type PlanType = "health-checkup" | "vaccination";
+export type PlanType = string;
 
 export interface Plan {
   id: PlanType;
@@ -64,12 +57,13 @@ export interface Plan {
   highlights: string[];
 }
 
-export type SubscriptionStatus = "active" | "expired" | "cancelled";
+export type SubscriptionStatus = string;
 
 export interface Subscription {
   id: string;
   planId: PlanType;
   planName: string;
+  patientUserId?: string | null;
   patientName: string;
   patientEmail: string;
   patientPhone: string;
@@ -77,5 +71,5 @@ export interface Subscription {
   startDate: string;
   endDate: string;
   status: SubscriptionStatus;
-  createdAt: string;
+  createdAt: string | Date;
 }

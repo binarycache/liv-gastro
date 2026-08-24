@@ -3,13 +3,15 @@ import { store } from "@/lib/store";
 import { SPECIALTIES } from "@/lib/types";
 import DoctorCard from "@/components/DoctorCard";
 
-export default function DoctorsPage({
+export const dynamic = "force-dynamic";
+
+export default async function DoctorsPage({
   searchParams,
 }: {
   searchParams: { specialty?: string };
 }) {
   const active = searchParams.specialty ?? "all";
-  const all = store.getDoctors();
+  const all = await store.getDoctors();
   const doctors =
     active === "all" ? all : all.filter((d) => d.specialty === active);
 

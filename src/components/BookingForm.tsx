@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useSession } from "next-auth/react";
+import Link from "next/link";
 import type { ScheduleSlot } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 
@@ -11,9 +13,8 @@ export default function BookingForm({
   doctorId: string;
   slots: ScheduleSlot[];
 }) {
+  const { data: session, status } = useSession();
   const [slotId, setSlotId] = useState<string>("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -21,8 +22,6 @@ export default function BookingForm({
   const [loading, setLoading] = useState(false);
 
   const available = slots.filter((s) => !s.booked);
-
-  // Group slots by date
   const byDate = available.reduce<Record<string, ScheduleSlot[]>>((acc, s) => {
     (acc[s.date] ??= []).push(s);
     return acc;
@@ -41,14 +40,7 @@ export default function BookingForm({
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          doctorId,
-          slotId,
-          patientName: name,
-          patientEmail: email,
-          patientPhone: phone,
-          reason,
-        }),
+        body: JSON.stringify({ doctorId, slotId, patientPhone: phone, reason }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -60,6 +52,29 @@ export default function BookingForm({
     } finally {
       setLoading(false);
     }
+  }
+
+  if (status === "loading") {
+    return <div className="card p-8 text-center text-slate-500">Loading...</div>;
+  }
+
+  if (!session) {
+    return (
+      <div className="card p-8 text-center">
+        <h3 className="text-lg font-bold text-slate-900">
+          Log in to book an appointment
+        </h3>
+        <p className="mt-2 text-slate-500">
+          You need a patient account to book this doctor.
+        </p>
+        <Link
+          href={`/login?callbackUrl=${encodeURIComponent(`/doctors/${doctorId}`)}`}
+          className="btn-primary mt-5"
+        >
+          Log in / Sign up
+        </Link>
+      </div>
+    );
   }
 
   if (success) {
@@ -80,22 +95,12 @@ export default function BookingForm({
           Appointment Requested!
         </h3>
         <p className="mt-2 text-slate-500">
-          We have received your booking. You will receive a confirmation email
-          shortly at <span className="font-medium text-slate-700">{email}</span>.
+          We have received your booking, {session.user.name}. A confirmation
+          will be sent to {session.user.email}.
         </p>
-        <button
-          onClick={() => {
-            setSuccess(false);
-            setSlotId("");
-            setName("");
-            setEmail("");
-            setPhone("");
-            setReason("");
-          }}
-          className="btn-secondary mt-6"
-        >
-          Book Another Slot
-        </button>
+        <Link href="/appointments" className="btn-secondary mt-6">
+          View My Appointments
+        </Link>
       </div>
     );
   }
@@ -112,6 +117,13 @@ export default function BookingForm({
 
   return (
     <form onSubmit={submit} className="card space-y-5 p-6">
+      <div className="rounded-lg bg-brand-50 px-4 py-3 text-sm">
+        <p className="font-semibold text-brand-800">
+          Booking as {session.user.name}
+        </p>
+        <p className="text-brand-600">{session.user.email}</p>
+      </div>
+
       <div>
         <h3 className="text-lg font-bold text-slate-900">Select a time slot</h3>
         <p className="text-sm text-slate-500">
@@ -145,46 +157,16 @@ export default function BookingForm({
         ))}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="label" htmlFor="name">
-            Full Name
-          </label>
-          <input
-            id="name"
-            className="input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            placeholder="Jane Doe"
-          />
-        </div>
-        <div>
-          <label className="label" htmlFor="phone">
-            Phone
-          </label>
-          <input
-            id="phone"
-            className="input"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            required
-            placeholder="+1 555 0100"
-          />
-        </div>
-      </div>
       <div>
-        <label className="label" htmlFor="email">
-          Email
+        <label className="label" htmlFor="phone">
+          Phone
         </label>
         <input
-          id="email"
-          type="email"
+          id="phone"
           className="input"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          placeholder="jane@example.com"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="+1 555 0100"
         />
       </div>
       <div>

@@ -2,13 +2,20 @@ import Link from "next/link";
 import { store } from "@/lib/store";
 import { formatDate, initials } from "@/lib/format";
 
-export default function AdminDashboardPage() {
-  const doctors = store.getDoctors();
-  const appts = store.getAppointments();
-  const subs = store.getSubscriptions();
-  const slots = store.getSlots();
+export default async function AdminDashboardPage() {
+  const [doctors, appts, subs, slots] = await Promise.all([
+    store.getDoctors(),
+    store.getAppointments(),
+    store.getSubscriptions(),
+    store.getSlots(),
+  ]);
+
   const availableSlots = slots.filter((s) => !s.booked).length;
   const revenue = subs.reduce((sum, s) => sum + s.price, 0);
+  const slotCountByDoctor = new Map<string, number>();
+  for (const s of slots) {
+    slotCountByDoctor.set(s.doctorId, (slotCountByDoctor.get(s.doctorId) ?? 0) + 1);
+  }
 
   const stats = [
     {
@@ -40,8 +47,12 @@ export default function AdminDashboardPage() {
     },
   ];
 
+  const doctorMap = new Map(doctors.map((d) => [d.id, d]));
   const recentAppts = [...appts]
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    )
     .slice(0, 5);
 
   return (
@@ -53,14 +64,22 @@ export default function AdminDashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
-          <Link key={s.label} href={s.href} className="card p-5 transition hover:shadow-md">
-            <div className={`inline-flex rounded-lg px-2.5 py-1 text-xs font-semibold ${s.color}`}>
+          <Link
+            key={s.label}
+            href={s.href}
+            className="card p-5 transition hover:shadow-md"
+          >
+            <div
+              className={`inline-flex rounded-lg px-2.5 py-1 text-xs font-semibold ${s.color}`}
+            >
               {s.label}
             </div>
             <div className="mt-3 text-3xl font-bold text-slate-900">
               {s.value}
             </div>
-            {s.sub && <div className="mt-1 text-sm text-slate-500">{s.sub}</div>}
+            {s.sub && (
+              <div className="mt-1 text-sm text-slate-500">{s.sub}</div>
+            )}
           </Link>
         ))}
       </div>
@@ -81,7 +100,7 @@ export default function AdminDashboardPage() {
           ) : (
             <div className="mt-4 space-y-3">
               {recentAppts.map((a) => {
-                const doctor = store.getDoctor(a.doctorId);
+                const doctor = doctorMap.get(a.doctorId);
                 return (
                   <div
                     key={a.id}
@@ -115,7 +134,7 @@ export default function AdminDashboardPage() {
 
         <div className="card p-6">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold text-slate-900">Doctors by Specialty</h2>
+            <h2 className="font-bold text-slate-900">Doctors & Slots</h2>
             <Link
               href="/admin/doctors"
               className="text-sm font-semibold text-brand-600 hover:text-brand-700"
@@ -124,20 +143,26 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
           <div className="mt-4 space-y-3">
-            {doctors.map((d) => {
-              const count = store.getSlots(d.id).length;
-              return (
-                <div
-                  key={d.id}
-                  className="flex items-center justify-between text-sm"
-                >
-                  <span className="font-medium text-slate-700">{d.name}</span>
-                  <span className="text-slate-500">{d.specialty}</span>
-                  <span className="text-slate-400">{count} slots</span>
-                </div>
-              );
-            })}
+            {doctors.map((d) => (
+              <div
+                key={d.id}
+                className="flex items-center justify-between gap-2 text-sm"
+              >
+                <span className="truncate font-medium text-slate-700">
+                  {d.name}
+                </span>
+                <span className="hidden text-slate-500 sm:inline">
+                  {d.specialty}
+                </span>
+                <span className="text-slate-400">
+                  {slotCountByDoctor.get(d.id) ?? 0} slots
+                </span>
+              </div>
+            ))}
           </div>
+          <p className="mt-4 text-xs text-slate-400">
+            All times {formatDate(new Date().toISOString().slice(0, 10))}
+          </p>
         </div>
       </div>
     </div>

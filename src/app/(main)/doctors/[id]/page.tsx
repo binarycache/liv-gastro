@@ -4,15 +4,17 @@ import { store } from "@/lib/store";
 import { formatCurrency, initials } from "@/lib/format";
 import BookingForm from "@/components/BookingForm";
 
-export default function DoctorDetailPage({
+export const dynamic = "force-dynamic";
+
+export default async function DoctorDetailPage({
   params,
 }: {
   params: { id: string };
 }) {
-  const doctor = store.getDoctor(params.id);
+  const doctor = await store.getDoctor(params.id);
   if (!doctor) notFound();
 
-  const slots = store.getSlots(doctor.id);
+  const slots = await store.getSlots(doctor.id);
 
   return (
     <div className="space-y-8">

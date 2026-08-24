@@ -1,4 +1,5 @@
 import Link from "next/link";
+import UserMenu from "./UserMenu";
 
 const links = [
   { href: "/", label: "Home" },
@@ -30,9 +31,7 @@ export default function Navbar() {
             </Link>
           ))}
         </nav>
-        <Link href="/admin" className="btn-secondary">
-          Admin
-        </Link>
+        <UserMenu />
       </div>
       <nav className="flex items-center gap-1 overflow-x-auto px-4 pb-2 md:hidden">
         {links.map((l) => (
