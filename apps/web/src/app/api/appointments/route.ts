@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { store, type ActionResult } from "@/lib/store";
 import { getRequestUser, type MobileUser } from "@/lib/mobile-auth";
 import { isPast, minutesUntil } from "@/lib/slot-time";
+import { withVideoOpensAt } from "@/lib/video-consult";
 
 export const dynamic = "force-dynamic";
 
@@ -50,16 +51,19 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Login required." }, { status: 401 });
   }
   if (user.role === "ADMIN") {
-    return NextResponse.json(await store.getAppointments());
+    const appointments = await store.getAppointments();
+    return NextResponse.json(appointments.map(withVideoOpensAt));
   }
   if (user.role === "DOCTOR") {
     if (!user.doctorId) {
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
-    return NextResponse.json(await store.getAppointments(user.doctorId));
+    const appointments = await store.getAppointments(user.doctorId);
+    return NextResponse.json(appointments.map(withVideoOpensAt));
   }
   if (user.role === "PATIENT") {
-    return NextResponse.json(await store.getPatientAppointments(user.id));
+    const appointments = await store.getPatientAppointments(user.id);
+    return NextResponse.json(appointments.map(withVideoOpensAt));
   }
   return NextResponse.json({ error: "Forbidden." }, { status: 403 });
 }

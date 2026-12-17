@@ -140,9 +140,12 @@ export const store = {
       include: { slot: { select: { date: true, time: true } } },
       orderBy: [...SLOT_ORDER],
     }),
-  getPatientAppointments: async (userId: string): Promise<Appointment[]> =>
+  getPatientAppointments: async (
+    userId: string
+  ): Promise<AppointmentWithSlot[]> =>
     prisma.appointment.findMany({
       where: { patientUserId: userId },
+      include: { slot: { select: { date: true, time: true } } },
       orderBy: { createdAt: "desc" },
     }),
   getAppointment: async (id: string): Promise<Appointment | null> =>

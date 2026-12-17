@@ -4,6 +4,7 @@ node_modules/
 /build
 *.log
 .env*
+!.env.example
 .neon-key
 client_secret*.json
 .DS_Store
