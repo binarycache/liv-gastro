@@ -18,7 +18,23 @@ export interface Doctor {
   fee: number;
   imageColor: string;
   slug?: string | null;
+  /** Medical council number, shown on video consults. */
+  registrationNumber?: string | null;
 }
+
+/** A clinic section the app shows as a tab, tied to its doctors. */
+export interface Department {
+  id: string;
+  name: string;
+  shortName: string;
+  tagline: string;
+  conditions: string[];
+  sortOrder: number;
+  doctors: Doctor[];
+}
+
+/** A booking is either a visit at the clinic or a video consult. */
+export type AppointmentMode = string; // clinic | video
 
 export interface ScheduleSlot {
   id: string;
@@ -40,6 +56,12 @@ export interface Appointment {
   patientPhone: string;
   reason: string;
   status: AppointmentStatus;
+  /** clinic (default) or video. */
+  mode?: AppointmentMode;
+  /** The section the booking was made in, if any. */
+  departmentId?: string | null;
+  /** When the patient agreed to a video consult. */
+  consentAt?: string | Date | null;
   paymentStatus?: string;
   amountPaise?: number;
   razorpayOrderId?: string | null;

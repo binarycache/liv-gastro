@@ -10,6 +10,40 @@ export interface DoctorDto {
   fee: number;
   imageColor: string;
   slug?: string | null;
+  /** Medical council number, shown on video consults. */
+  registrationNumber?: string | null;
+}
+
+/** A clinic section the app shows as a tab, tied to its doctors. */
+export interface DepartmentDto {
+  id: string;
+  name: string;
+  shortName: string;
+  tagline: string;
+  conditions: string[];
+  sortOrder: number;
+  doctors: DoctorDto[];
+}
+
+/** A booking is either a visit at the clinic or a video consult. */
+export type AppointmentMode = "clinic" | "video";
+
+export interface AppointmentDto {
+  id: string;
+  doctorId: string;
+  slotId: string;
+  patientUserId?: string | null;
+  patientName: string;
+  patientEmail: string;
+  patientPhone: string;
+  reason: string;
+  status: string;
+  mode: AppointmentMode;
+  departmentId?: string | null;
+  consentAt?: string | null;
+  paymentStatus?: string;
+  amountPaise?: number;
+  createdAt: string;
 }
 
 export interface PlanDto {

@@ -1,13 +1,27 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { store } from "@/lib/store";
 import { SPECIALTIES } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return NextResponse.json(await store.getDoctors());
+/**
+ * Every doctor, or with ?department=<id> only the doctors of that section.
+ * An unknown section gives an empty list.
+ */
+export async function GET(req: Request) {
+  const departmentId = new URL(req.url).searchParams.get("department");
+
+  if (!departmentId) {
+    return NextResponse.json(await store.getDoctors());
+  }
+
+  const doctors = await prisma.doctor.findMany({
+    where: { departments: { some: { departmentId } } },
+  });
+  return NextResponse.json(doctors);
 }
 
 export async function POST(req: Request) {

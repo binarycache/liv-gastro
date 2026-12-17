@@ -77,21 +77,26 @@ export const store = {
     }),
   getAppointment: async (id: string): Promise<Appointment | null> =>
     prisma.appointment.findUnique({ where: { id } }),
+  /**
+   * Book a slot. The conditional update is the gate: only the request that
+   * flips the slot from free to booked may create the appointment, so two
+   * patients can never get the same slot. Returns null when it was taken.
+   */
   addAppointment: async (
     data: Omit<Appointment, "id" | "createdAt" | "status"> & {
       status?: string;
     }
-  ): Promise<Appointment> => {
+  ): Promise<Appointment | null> => {
     const { slotId, ...rest } = data;
     return prisma.$transaction(async (tx) => {
-      const appt = await tx.appointment.create({
-        data: { ...rest, slotId, status: data.status ?? "pending" },
-      });
-      await tx.scheduleSlot.update({
-        where: { id: slotId },
+      const claimed = await tx.scheduleSlot.updateMany({
+        where: { id: slotId, booked: false },
         data: { booked: true },
       });
-      return appt;
+      if (claimed.count === 0) return null;
+      return tx.appointment.create({
+        data: { ...rest, slotId, status: data.status ?? "pending" },
+      });
     });
   },
   updateAppointmentStatus: async (

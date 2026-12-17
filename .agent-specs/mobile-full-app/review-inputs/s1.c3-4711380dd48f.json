@@ -1,0 +1,13 @@
+{
+  "schema": "mythyaverse.task-tree.review-inputs.v1",
+  "task": "mobile-full-app",
+  "cp": "s1.c3",
+  "fingerprint": "4711380dd48fc13c525107599ff43ff618c815cd54b9599d470b0def39fc1cfc",
+  "base_sha": "fe924701e36a3163353071c08ec4103e5e540295",
+  "source": "base",
+  "review_md_blob": null,
+  "diff": "001fcb8c58dc3d3ef04af3cb071505bddd0e1b3b..8cabb8a0ea8af2b79cbd6f6b8e9d00d6e5ab5104",
+  "checked": 22,
+  "fired": [],
+  "written": "2026-12-17T17:48:03Z"
+}

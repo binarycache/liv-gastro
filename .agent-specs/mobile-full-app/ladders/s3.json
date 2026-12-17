@@ -1,0 +1,24 @@
+{
+  "subtask": "s3",
+  "checkpoints": [
+    {
+      "id": "s3.c1",
+      "title": "The doctor side of the app",
+      "kind": "behavior",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/**"
+      ],
+      "seam": "Signing in as a doctor on the emulator: Today, Schedule, Profile",
+      "risk": "R2",
+      "checks": [
+        "verify"
+      ],
+      "checksWhy": "Access rules are server-side and tested in s1.c4; the screens are checked by a doctor run on the emulator",
+      "surface": [
+        "mobile"
+      ]
+    }
+  ]
+}

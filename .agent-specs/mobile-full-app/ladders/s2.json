@@ -1,0 +1,77 @@
+{
+  "subtask": "s2",
+  "checkpoints": [
+    {
+      "id": "s2.c1",
+      "title": "A recipe to launch the backend and the app and drive them",
+      "kind": "config",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": ".claude/skills/verify-livgastro/SKILL.md, run against a local Postgres in Docker, next dev, and the Android emulator",
+      "risk": "R1",
+      "checks": [
+        "G1"
+      ],
+      "checksWhy": "A scaffold: the proof is the recipe running once end to end (backend up on a throwaway database, app open on the emulator, a screenshot)"
+    },
+    {
+      "id": "s2.c2",
+      "title": "Five-tab bar and the three clinic section screens",
+      "kind": "behavior",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/(tabs)/**"
+      ],
+      "seam": "The patient app's bottom bar and section screens on the Android emulator",
+      "risk": "R1",
+      "checks": [
+        "verify"
+      ],
+      "checksWhy": "Screens only, on APIs tested in s1; someone opens every tab on the emulator",
+      "surface": [
+        "mobile"
+      ]
+    },
+    {
+      "id": "s2.c3",
+      "title": "Book a clinic visit or video consult, then cancel or reschedule",
+      "kind": "behavior",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/**"
+      ],
+      "seam": "The booking flow and My appointments on the emulator against the local backend",
+      "risk": "R2",
+      "checks": [
+        "verify"
+      ],
+      "checksWhy": "The rules live in the tested API; the screens are checked by booking, cancelling and rescheduling on the emulator",
+      "surface": [
+        "mobile"
+      ]
+    },
+    {
+      "id": "s2.c4",
+      "title": "The video consult screen",
+      "kind": "behavior",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/**"
+      ],
+      "seam": "The Join button and the call screen on the emulator",
+      "risk": "R2",
+      "checks": [
+        "verify",
+        "G3.review"
+      ],
+      "checksWhy": "Adds native WebRTC dependencies and camera and microphone permissions; one review by another model, and a run on the emulator (the not-set-up message without keys)",
+      "surface": [
+        "mobile"
+      ]
+    }
+  ]
+}

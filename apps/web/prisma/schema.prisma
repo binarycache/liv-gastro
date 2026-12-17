@@ -36,19 +36,44 @@ model Plan {
 }
 
 model Doctor {
-  id              String @id @default(cuid())
-  name            String
-  specialty       String
-  bio             String
-  experienceYears Int
-  qualifications  String
-  fee             Int // INR rupees (online consult fee)
-  imageColor      String @default("#3978BE")
-  slug            String? @unique
+  id                 String  @id @default(cuid())
+  name               String
+  specialty          String
+  bio                String
+  experienceYears    Int
+  qualifications     String
+  fee                Int // INR rupees (online consult fee)
+  imageColor         String  @default("#3978BE")
+  slug               String? @unique
+  registrationNumber String? // medical council number, shown on video consults
 
   user         User?
   slots        ScheduleSlot[]
   appointments Appointment[]
+  departments  DoctorDepartment[]
+}
+
+/// A clinic section the app shows as a tab, tied to its doctors.
+model Department {
+  id         String   @id
+  name       String
+  shortName  String
+  tagline    String
+  conditions String[]
+  sortOrder  Int      @default(0)
+
+  doctors DoctorDepartment[]
+}
+
+/// Which doctors work in which section.
+model DoctorDepartment {
+  doctorId     String
+  departmentId String
+  doctor       Doctor     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@id([doctorId, departmentId])
+  @@index([departmentId])
 }
 
 model ScheduleSlot {
@@ -77,6 +102,9 @@ model Appointment {
   patientEmail  String
   patientPhone  String
   reason        String   @default("")
+  mode          String   @default("clinic") // clinic | video
+  departmentId  String?
+  consentAt     DateTime?
   status        String   @default("pending") // pending | confirmed | cancelled
   paymentStatus String   @default("unpaid") // unpaid | created | paid | failed
   amountPaise   Int      @default(0)

@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { store } from "@/lib/store";
 import { getRequestUser } from "@/lib/mobile-auth";
+import { isPast } from "@/lib/slot-time";
 
 export const dynamic = "force-dynamic";
+
+/** A booking is either a visit at the clinic or a video consult. */
+const MODES = ["clinic", "video"];
 
 export async function GET(req: Request) {
   const user = await getRequestUser(req);
@@ -31,7 +36,16 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { doctorId, slotId, patientPhone, reason } = body;
+  const { doctorId, slotId, patientPhone, reason } = body ?? {};
+
+  // The section is optional: the website books without one.
+  const departmentId =
+    typeof body?.departmentId === "string" && body.departmentId
+      ? body.departmentId
+      : null;
+  // A booking without a mode is a clinic visit, as the website sends today.
+  const mode = body?.mode === undefined || body?.mode === null ? "clinic" : body.mode;
+  const consent = body?.consent === true;
 
   if (!doctorId || !slotId) {
     return NextResponse.json(
@@ -40,16 +54,50 @@ export async function POST(req: Request) {
     );
   }
 
+  if (typeof mode !== "string" || !MODES.includes(mode)) {
+    return NextResponse.json(
+      { error: "mode must be clinic or video." },
+      { status: 400 }
+    );
+  }
+
   const slot = await store.getSlot(slotId);
   if (!slot) {
     return NextResponse.json({ error: "Slot not found." }, { status: 404 });
   }
-  if (slot.booked) {
+  if (slot.doctorId !== doctorId) {
     return NextResponse.json(
-      { error: "This slot is already booked." },
-      { status: 409 }
+      { error: "This slot belongs to another doctor." },
+      { status: 400 }
     );
   }
+  if (isPast(slot.date, slot.time)) {
+    return NextResponse.json(
+      { error: "This slot is in the past." },
+      { status: 400 }
+    );
+  }
+
+  if (departmentId) {
+    const link = await prisma.doctorDepartment.findFirst({
+      where: { doctorId, departmentId },
+    });
+    if (!link) {
+      return NextResponse.json(
+        { error: "This doctor does not work in that section." },
+        { status: 400 }
+      );
+    }
+  }
+
+  if (mode === "video" && !consent) {
+    return NextResponse.json(
+      { error: "Please agree to the video consult to book it." },
+      { status: 400 }
+    );
+  }
+
+  const consentAt = mode === "video" ? new Date() : null;
 
   const appt = await store.addAppointment({
     doctorId,
@@ -59,7 +107,17 @@ export async function POST(req: Request) {
     patientEmail: user.email,
     patientPhone: patientPhone ?? "",
     reason: reason ?? "",
+    mode,
+    departmentId,
+    consentAt,
   });
+
+  if (!appt) {
+    return NextResponse.json(
+      { error: "This slot is already booked." },
+      { status: 409 }
+    );
+  }
 
   return NextResponse.json(appt, { status: 201 });
 }
