@@ -47,17 +47,38 @@ export default async function SubscriptionsPage() {
                 </div>
                 <div className="flex items-center gap-4">
                   <div className="text-right text-sm">
-                    <p className="text-[var(--lg-body)]">
-                      Active until{" "}
-                      <span className="font-medium text-brand-600">
-                        {formatDate(s.endDate)}
-                      </span>
-                    </p>
+                    {s.status === "active" ? (
+                      <p className="text-[var(--lg-body)]">
+                        Active until{" "}
+                        <span className="font-medium text-brand-600">
+                          {formatDate(s.endDate)}
+                        </span>
+                      </p>
+                    ) : s.status === "pending" ? (
+                      <p className="text-[var(--lg-body)]">
+                        Request received. The clinic will confirm your plan.
+                      </p>
+                    ) : (
+                      <p className="text-[var(--lg-body)]">
+                        {s.status === "expired" ? "Ended" : "Ends"}{" "}
+                        <span className="font-medium text-brand-600">
+                          {formatDate(s.endDate)}
+                        </span>
+                      </p>
+                    )}
                     <p className="text-slate-400">
                       {formatCurrency(s.price)}/year
                     </p>
                   </div>
-                  <span className="badge capitalize bg-teal-100 text-teal-700">
+                  <span
+                    className={`badge capitalize ${
+                      s.status === "active"
+                        ? "bg-teal-100 text-teal-700"
+                        : s.status === "pending"
+                          ? "bg-amber-100 text-amber-700"
+                          : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
                     {s.status}
                   </span>
                 </div>

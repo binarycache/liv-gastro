@@ -123,11 +123,27 @@ export const store = {
       where: { patientUserId: userId },
       orderBy: { createdAt: "desc" },
     }),
+  /** A pending or active subscription of this patient for this plan, if any. */
+  getOpenSubscription: async (
+    patientUserId: string,
+    planId: string
+  ): Promise<Subscription | null> =>
+    prisma.subscription.findFirst({
+      where: {
+        patientUserId,
+        planId,
+        status: { in: ["pending", "active"] },
+      },
+    }),
+  /**
+   * Record a plan request. It starts pending and unpaid; only payment or the
+   * clinic admin makes it active.
+   */
   addSubscription: async (
     data: Omit<
       Subscription,
-      "id" | "createdAt" | "status" | "startDate" | "endDate"
-    >
+      "id" | "createdAt" | "startDate" | "endDate" | "status"
+    > & { status?: string }
   ): Promise<Subscription> => {
     const now = new Date();
     const end = new Date(now);
@@ -143,7 +159,9 @@ export const store = {
         price: data.price,
         startDate: now.toISOString().slice(0, 10),
         endDate: end.toISOString().slice(0, 10),
-        status: "active",
+        status: data.status ?? "pending",
+        paymentStatus: data.paymentStatus ?? "unpaid",
+        amountPaise: data.amountPaise ?? data.price * 100,
       },
     });
   },

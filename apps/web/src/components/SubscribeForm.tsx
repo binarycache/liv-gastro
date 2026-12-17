@@ -10,9 +10,11 @@ export default function SubscribeForm({ plans }: { plans: Plan[] }) {
   const { data: session, status } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ plan: Plan; endDate: string } | null>(
-    null
-  );
+  const [done, setDone] = useState<{
+    plan: Plan;
+    status: string;
+    endDate: string;
+  } | null>(null);
 
   async function subscribe(plan: Plan) {
     setError("");
@@ -21,18 +23,18 @@ export default function SubscribeForm({ plans }: { plans: Plan[] }) {
       const res = await fetch("/api/subscriptions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          planId: plan.id,
-          planName: plan.name,
-          price: plan.price,
-        }),
+        body: JSON.stringify({ planId: plan.id }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Subscription failed.");
       }
       const data = await res.json();
-      setDone({ plan, endDate: data.endDate });
+      setDone({
+        plan,
+        status: typeof data.status === "string" ? data.status : "pending",
+        endDate: data.endDate,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Subscription failed.");
     } finally {
@@ -144,28 +146,56 @@ export default function SubscribeForm({ plans }: { plans: Plan[] }) {
         <div className="card mt-8 border-teal-200 bg-teal-50 p-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-500 text-white">
-              <svg
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2.5}
-                aria-hidden
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
+              {done.status === "active" ? (
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2.5}
+                  aria-hidden
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  aria-hidden
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 7v5l3 2"
+                  />
+                </svg>
+              )}
             </div>
             <div>
               <h3 className="font-bold text-brand-600">
-                Subscription activated
+                {done.status === "active"
+                  ? "Subscription active"
+                  : "Request received"}
               </h3>
-              <p className="text-sm text-teal-800">
-                {done.plan.name} is active until {formatDate(done.endDate)}.
-              </p>
+              {done.status === "active" ? (
+                <p className="text-sm text-teal-800">
+                  {done.plan.name} is active until {formatDate(done.endDate)}.
+                </p>
+              ) : (
+                <p className="text-sm text-teal-800">
+                  Request received. The clinic will confirm your plan.{" "}
+                  {done.plan.name} is pending at{" "}
+                  {formatCurrency(done.plan.price)}/year.
+                </p>
+              )}
             </div>
           </div>
         </div>

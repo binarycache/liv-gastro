@@ -1,21 +1,26 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { store } from "@/lib/store";
+import { getRequestUser } from "@/lib/mobile-auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session || session.user.role !== "ADMIN") {
+/** Admin list of every subscription (web session or mobile token). */
+export async function GET(req: Request) {
+  const user = await getRequestUser(req);
+  if (!user || user.role !== "ADMIN") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   }
   return NextResponse.json(await store.getSubscriptions());
 }
 
+/**
+ * Request a plan. The request is recorded as pending and unpaid, at the name
+ * and price held in the Plan table; only payment or the clinic admin can make
+ * it active.
+ */
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session || session.user.role !== "PATIENT") {
+  const user = await getRequestUser(req);
+  if (!user || user.role !== "PATIENT") {
     return NextResponse.json(
       { error: "Please log in as a patient to subscribe." },
       { status: 401 }
@@ -23,23 +28,38 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { planId, planName, price, patientPhone } = body;
+  const planId = typeof body?.planId === "string" ? body.planId : "";
+  const patientPhone =
+    typeof body?.patientPhone === "string" ? body.patientPhone : "";
 
-  if (!planId || !planName) {
+  if (!planId) {
+    return NextResponse.json({ error: "planId is required." }, { status: 400 });
+  }
+
+  const plan = await store.getPlan(planId);
+  if (!plan) {
+    return NextResponse.json({ error: "Plan not found." }, { status: 404 });
+  }
+
+  const existing = await store.getOpenSubscription(user.id, plan.id);
+  if (existing) {
     return NextResponse.json(
-      { error: "planId and planName are required." },
-      { status: 400 }
+      { error: "You already have a pending or active subscription for this plan." },
+      { status: 409 }
     );
   }
 
   const sub = await store.addSubscription({
-    planId,
-    planName,
-    patientUserId: session.user.id,
-    patientName: session.user.name ?? "",
-    patientEmail: session.user.email ?? "",
-    patientPhone: patientPhone ?? "",
-    price: Number(price) || 0,
+    planId: plan.id,
+    planName: plan.name,
+    patientUserId: user.id,
+    patientName: user.name,
+    patientEmail: user.email,
+    patientPhone,
+    price: plan.price,
+    amountPaise: plan.price * 100,
+    status: "pending",
+    paymentStatus: "unpaid",
   });
 
   return NextResponse.json(sub, { status: 201 });

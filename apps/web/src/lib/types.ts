@@ -73,5 +73,7 @@ export interface Subscription {
   startDate: string;
   endDate: string;
   status: SubscriptionStatus;
+  paymentStatus?: string;
+  amountPaise?: number;
   createdAt: string | Date;
 }
