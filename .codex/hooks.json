@@ -1,0 +1,67 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agent-memory-hook session-start --host codex",
+            "statusMessage": "Recalling project memory",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agent-memory-hook pre-compact --host codex",
+            "statusMessage": "Saving compact memory checkpoint",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agent-memory-hook post-compact --host codex",
+            "statusMessage": "Refreshing compact memory",
+            "timeout": 45
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agent-memory-hook stop --host codex",
+            "statusMessage": "Capturing memory",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agent-memory-hook user-prompt-submit --host codex",
+            "statusMessage": "Recalling relevant memory",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

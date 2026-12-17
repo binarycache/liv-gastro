@@ -1,0 +1,20 @@
+import Navbar from "@/components/Navbar";
+
+export default function MainLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <Navbar />
+      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+      <footer className="border-t border-slate-200/80 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-7 text-sm text-[var(--lg-body)] sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-medium text-brand-600">LivGastro Diabetes Care</p>
+          <p>Book appointments and health plans · Lucknow</p>
+        </div>
+      </footer>
+    </div>
+  );
+}

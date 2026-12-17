@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "LivGastro",
+    "slug": "livgastro",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "livgastro",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#002C5D"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.livgastro.app",
+      "buildNumber": "1"
+    },
+    "android": {
+      "package": "in.livgastro.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#002C5D",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "icon": "./assets/icon.png",
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#002C5D",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "livgastro-local"
+      },
+      "apiUrl": "https://liv-gastro.vercel.app"
+    }
+  }
+}

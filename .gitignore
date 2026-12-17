@@ -5,6 +5,30 @@
 *.log
 .env*
 .neon-key
+client_secret*.json
 .DS_Store
 
 .vercel
+
+# agent-memory: hook runtime state, never committed
+.agent-memory/hooks/
+.agent-memory/pending/
+.agent-memory/runtime/
+.agent-memory/*.env
+!.agent-memory/*.env.example
+.codex/hooks/
+
+# gitnexus local index
+.gitnexus/
+
+.vercel
+
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/.expo/
+apps/mobile/dist/
+*.jks
+*.keystore
+apps/web/.env
+
+*.tsbuildinfo

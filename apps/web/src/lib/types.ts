@@ -1,0 +1,77 @@
+export type Specialty = string;
+
+export const SPECIALTIES: string[] = [
+  "Hepatologist & Interventional Gastroenterologist",
+  "Consulting Physician & Diabetologist",
+  "Gastroenterologist",
+  "General Physician",
+  "Diabetologist",
+];
+
+export interface Doctor {
+  id: string;
+  name: string;
+  specialty: Specialty;
+  bio: string;
+  experienceYears: number;
+  qualifications: string;
+  fee: number;
+  imageColor: string;
+  slug?: string | null;
+}
+
+export interface ScheduleSlot {
+  id: string;
+  doctorId: string;
+  date: string; // ISO date YYYY-MM-DD
+  time: string; // HH:mm
+  booked: boolean;
+}
+
+export type AppointmentStatus = string;
+
+export interface Appointment {
+  id: string;
+  doctorId: string;
+  slotId: string;
+  patientUserId?: string | null;
+  patientName: string;
+  patientEmail: string;
+  patientPhone: string;
+  reason: string;
+  status: AppointmentStatus;
+  paymentStatus?: string;
+  amountPaise?: number;
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
+  createdAt: string | Date;
+}
+
+export type PlanType = string;
+
+export interface Plan {
+  id: PlanType;
+  name: string;
+  description: string;
+  price: number;
+  durationMonths: number;
+  features: string[];
+  highlights: string[];
+}
+
+export type SubscriptionStatus = string;
+
+export interface Subscription {
+  id: string;
+  planId: PlanType;
+  planName: string;
+  patientUserId?: string | null;
+  patientName: string;
+  patientEmail: string;
+  patientPhone: string;
+  price: number;
+  startDate: string;
+  endDate: string;
+  status: SubscriptionStatus;
+  createdAt: string | Date;
+}

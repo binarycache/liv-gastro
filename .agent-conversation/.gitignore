@@ -1,0 +1,8 @@
+# Ignore local scratch only; commit CONTINUITY.md + transcript for team continuity.
+tmp/
+*.secret
+.env
+init-dev-state.json
+# Generated per project (keep the *.example.md template tracked):
+init-dev-scout-plan.md
+evidence/

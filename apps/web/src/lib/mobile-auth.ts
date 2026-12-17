@@ -1,0 +1,90 @@
+import { createHmac, timingSafeEqual } from "crypto";
+import { NextRequest } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "./auth";
+
+export type MobileUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  doctorId?: string | null;
+};
+
+type TokenPayload = MobileUser & { exp: number };
+
+function secret() {
+  const s = process.env.NEXTAUTH_SECRET;
+  if (!s) throw new Error("NEXTAUTH_SECRET is not set");
+  return s;
+}
+
+function b64url(input: Buffer | string) {
+  return Buffer.from(input)
+    .toString("base64")
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+}
+
+function fromB64url(input: string) {
+  const pad = input.length % 4 === 0 ? "" : "=".repeat(4 - (input.length % 4));
+  return Buffer.from(input.replace(/-/g, "+").replace(/_/g, "/") + pad, "base64");
+}
+
+export function signMobileToken(user: MobileUser, days = 30): string {
+  const payload: TokenPayload = {
+    ...user,
+    exp: Math.floor(Date.now() / 1000) + days * 24 * 60 * 60,
+  };
+  const body = b64url(JSON.stringify(payload));
+  const sig = createHmac("sha256", secret()).update(body).digest();
+  return `${body}.${b64url(sig)}`;
+}
+
+export function verifyMobileToken(token: string): MobileUser | null {
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const expected = createHmac("sha256", secret()).update(body).digest();
+  const actual = fromB64url(sig);
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(fromB64url(body).toString("utf8")) as TokenPayload;
+    if (!payload?.id || !payload.exp || payload.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return {
+      id: payload.id,
+      email: payload.email,
+      name: payload.name,
+      role: payload.role,
+      doctorId: payload.doctorId ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Cookie session (web) or Bearer mobile token. */
+export async function getRequestUser(
+  req?: NextRequest | Request
+): Promise<MobileUser | null> {
+  if (req) {
+    const header = req.headers.get("authorization") || "";
+    const match = header.match(/^Bearer\s+(.+)$/i);
+    if (match?.[1]) {
+      return verifyMobileToken(match[1].trim());
+    }
+  }
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) return null;
+  return {
+    id: session.user.id,
+    email: session.user.email ?? "",
+    name: session.user.name ?? "",
+    role: String(session.user.role ?? "PATIENT"),
+    doctorId: session.user.doctorId ?? null,
+  };
+}

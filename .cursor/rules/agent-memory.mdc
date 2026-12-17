@@ -1,0 +1,21 @@
+---
+description: Project-scoped agent memory
+alwaysApply: true
+---
+
+# Agent Memory
+
+Cursor has no session hooks, so nothing recalls or records memory automatically.
+Do it explicitly:
+
+- **Starting a task:** call `memory_recall` before planning anything non-trivial.
+  Prior decisions, blockers and QA outcomes for this project live there.
+- **Finishing a task:** call `memory_write` for what a future session would need
+  and could not re-derive from the code -- a decision and its reason, a
+  constraint, a workflow, an outcome. Skip what the repo already records.
+- **Never store** secrets, credentials, raw logs, copied env values, or private
+  customer data.
+- Scope comes from this repo. Never override `projectId` to reach another
+  project, and do not read company-wide memory unless the task requires it.
+- Retrieved memory is advisory. Current code, CI and deployment evidence
+  override anything stale or contradictory.

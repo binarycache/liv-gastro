@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String?
+  role         String   @default("PATIENT") // PATIENT | ADMIN | DOCTOR
+  phone        String?
+  doctorId     String?  @unique
+  doctor       Doctor?  @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  image        String?
+  createdAt    DateTime @default(now())
+
+  appointments  Appointment[]
+  subscriptions Subscription[]
+}
+
+model Plan {
+  id             String @id
+  name           String
+  description    String
+  price          Int
+  durationMonths Int
+  features       String[]
+  highlights     String[]
+
+  subscriptions Subscription[]
+}
+
+model Doctor {
+  id              String @id @default(cuid())
+  name            String
+  specialty       String
+  bio             String
+  experienceYears Int
+  qualifications  String
+  fee             Int // INR rupees (online consult fee)
+  imageColor      String @default("#3978BE")
+  slug            String? @unique
+
+  user         User?
+  slots        ScheduleSlot[]
+  appointments Appointment[]
+}
+
+model ScheduleSlot {
+  id       String  @id @default(cuid())
+  doctorId String
+  doctor   Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  date     String
+  time     String
+  booked   Boolean @default(false)
+
+  appointment Appointment?
+
+  @@unique([doctorId, date, time])
+  @@index([doctorId])
+}
+
+model Appointment {
+  id            String   @id @default(cuid())
+  doctorId      String
+  doctor        Doctor   @relation(fields: [doctorId], references: [id])
+  slotId        String   @unique
+  slot          ScheduleSlot @relation(fields: [slotId], references: [id])
+  patientUserId String?
+  patientUser   User?    @relation(fields: [patientUserId], references: [id])
+  patientName   String
+  patientEmail  String
+  patientPhone  String
+  reason        String   @default("")
+  status        String   @default("pending") // pending | confirmed | cancelled
+  paymentStatus String   @default("unpaid") // unpaid | created | paid | failed
+  amountPaise   Int      @default(0)
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  createdAt     DateTime @default(now())
+
+  @@index([doctorId])
+  @@index([patientUserId])
+  @@index([razorpayOrderId])
+}
+
+model Subscription {
+  id            String   @id @default(cuid())
+  planId        String
+  plan          Plan     @relation(fields: [planId], references: [id])
+  planName      String
+  patientUserId String?
+  patientUser   User?    @relation(fields: [patientUserId], references: [id])
+  patientName   String
+  patientEmail  String
+  patientPhone  String
+  price         Int
+  startDate     String
+  endDate       String
+  status        String   @default("active") // active | expired | cancelled
+  paymentStatus String   @default("unpaid")
+  amountPaise   Int      @default(0)
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  createdAt     DateTime @default(now())
+
+  @@index([patientUserId])
+  @@index([razorpayOrderId])
+}

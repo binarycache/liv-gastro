@@ -1,0 +1,15 @@
+{
+  "mcp": {
+    "servers": {
+      "memory": {
+        "type": "local",
+        "command": [
+          "agent-memory-mcp"
+        ],
+        "environment": {
+          "AGENT_MEMORY_MCP_HOST": "opencode"
+        }
+      }
+    }
+  }
+}

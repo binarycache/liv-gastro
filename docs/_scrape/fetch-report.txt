@@ -1,0 +1,14 @@
+OK 200 https://www.livgastrodiabetescare.in/index.php bytes=66326 -> index.php
+OK 200 https://www.livgastrodiabetescare.in/about.php bytes=32346 -> about.php
+OK 200 https://www.livgastrodiabetescare.in/disease.php bytes=45316 -> disease.php
+OK 200 https://www.livgastrodiabetescare.in/consultation.php bytes=33660 -> consultation.php
+OK 200 https://www.livgastrodiabetescare.in/contact.php bytes=27990 -> contact.php
+OK 200 https://www.livgastrodiabetescare.in/dr-shivam-bajpai.php bytes=32473 -> dr-shivam-bajpai.php
+OK 200 https://www.livgastrodiabetescare.in/dr-akanksha-gupta-bajpai.php bytes=33389 -> dr-akanksha-gupta-bajpai.php
+OK 200 https://www.livgastrodiabetescare.in/online-form.php bytes=32174 -> online-form.php
+OK 200 https://www.livgastrodiabetescare.in/offline-form.php bytes=32152 -> offline-form.php
+OK 200 https://www.livgastrodiabetescare.in/best-diabetes-doctor-in-lucknow bytes=31502 -> best-diabetes-doctor-in-lucknow
+OK 200 https://www.livgastrodiabetescare.in/best-gastrologist-in-lucknow bytes=32318 -> best-gastrologist-in-lucknow
+OK 200 https://www.livgastrodiabetescare.in/best-liver-specialist-in-lucknow bytes=30773 -> best-liver-specialist-in-lucknow
+OK 200 https://www.livgastrodiabetescare.in/best-physician-in-lucknow bytes=45085 -> best-physician-in-lucknow
+disease ok

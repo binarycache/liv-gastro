@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { store } from "@/lib/store";
+import { signMobileToken } from "@/lib/mobile-auth";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "");
+
+  if (!email || !password) {
+    return NextResponse.json(
+      { error: "Email and password are required." },
+      { status: 400 }
+    );
+  }
+
+  const user = await store.getUserByEmail(email);
+  if (!user?.passwordHash) {
+    return NextResponse.json(
+      { error: "Invalid email or password." },
+      { status: 401 }
+    );
+  }
+
+  const ok = await bcrypt.compare(password, user.passwordHash);
+  if (!ok) {
+    return NextResponse.json(
+      { error: "Invalid email or password." },
+      { status: 401 }
+    );
+  }
+
+  const mobileUser = {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    doctorId: user.doctorId ?? null,
+  };
+
+  const token = signMobileToken(mobileUser);
+  return NextResponse.json({ token, user: mobileUser });
+}

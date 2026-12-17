@@ -1,0 +1,13 @@
+---
+description: liv-gastro uses Cursor Auto only for end-to-end agent work
+alwaysApply: true
+---
+
+# Cursor Auto E2E (project policy)
+
+This project is configured for **Cursor Auto only** end-to-end.
+
+- Do all implement, scout, review, and QA work in Cursor Auto (this session or `--model auto`).
+- Do not call Codex, Claude peer plugins, OpenCode Go, Muse, Flash, or MiMo unless the human explicitly asks.
+- Use `/continue` with host `cursor` for continuity. Keep secrets out of CONTINUITY and memory.
+- Agent harness is unbound until the human binds it or records a waiver.

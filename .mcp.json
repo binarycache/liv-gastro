@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "memory": {
+      "command": "agent-memory-mcp"
+    }
+  }
+}
