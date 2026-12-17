@@ -1,0 +1,82 @@
+{
+  "subtask": "s1",
+  "checkpoints": [
+    {
+      "id": "s1.c1",
+      "title": "A test runner for the web API",
+      "kind": "config",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "npm test -w @livgastro/web (vitest), importing route handlers in process",
+      "risk": "R1",
+      "checks": [
+        "G1"
+      ],
+      "checksWhy": "Adds vitest and one smoke test of GET /api/plans with the store mocked; the smoke test passing is the proof, nothing else can break"
+    },
+    {
+      "id": "s1.c2",
+      "title": "A plan can no longer be taken for free",
+      "kind": "behavior",
+      "bug": true,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "POST /api/subscriptions",
+      "risk": "R2",
+      "checks": [
+        "tests",
+        "G1"
+      ],
+      "checksWhy": "Bug: today it creates an active plan at the price the client sends; a red test shows it, the fix turns it green"
+    },
+    {
+      "id": "s1.c3",
+      "title": "Clinic sections and visit mode in the data and the API",
+      "kind": "behavior",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "GET /api/departments, POST /api/appointments with departmentId, mode and consent",
+      "risk": "R2",
+      "checks": [
+        "tests",
+        "G1",
+        "G3.review"
+      ],
+      "checksWhy": "Schema change on the live database (additive only) and booking rules; one review by another model for the data change"
+    },
+    {
+      "id": "s1.c4",
+      "title": "Doctors manage their own slots and visits; patients cancel and reschedule",
+      "kind": "behavior",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "POST and DELETE /api/schedules, PATCH /api/appointments, with the mobile Bearer token or the web session",
+      "risk": "R3",
+      "checks": [
+        "tests",
+        "G1",
+        "G3.security"
+      ],
+      "checksWhy": "Access decisions between patients, doctors and admins, plus slot state that must never double-book; security review once"
+    },
+    {
+      "id": "s1.c5",
+      "title": "Video consult token for the appointment's two people only",
+      "kind": "behavior",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "POST /api/consult/token",
+      "risk": "R3",
+      "checks": [
+        "tests",
+        "G1",
+        "G3.security"
+      ],
+      "checksWhy": "Issues credentials to a third-party video service and adds a dependency; wrong rules let a stranger into a consult"
+    }
+  ]
+}
