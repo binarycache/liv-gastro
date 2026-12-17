@@ -30,5 +30,40 @@ export function isPast(
   time: string,
   now: Date = new Date()
 ): boolean {
-  return slotStart(date, time).getTime() < now.getTime();
+  const start = slotStart(date, time).getTime();
+  // A date or time that cannot be read is treated as past, never as bookable.
+  if (Number.isNaN(start)) return true;
+  return start < now.getTime();
+}
+
+/** The minutes between now and the slot start; negative once it has started. */
+export function minutesUntil(
+  date: string,
+  time: string,
+  now: Date = new Date()
+): number {
+  const start = slotStart(date, time).getTime();
+  if (Number.isNaN(start)) return Number.NEGATIVE_INFINITY;
+  return (start - now.getTime()) / 60000;
+}
+
+/** A slot date is "YYYY-MM-DD" and a real calendar day. */
+export function isValidSlotDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
+/** A slot time is "HH:mm" on a 24 hour clock, 00:00 to 23:59. */
+export function isValidSlotTime(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) return false;
+  const [hour, minute] = value.split(":").map(Number);
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
 }

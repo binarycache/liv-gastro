@@ -23,26 +23,41 @@ export async function POST(req: Request) {
 
   const event = JSON.parse(raw) as {
     event?: string;
-    payload?: { payment?: { entity?: { order_id?: string; id?: string } } };
+    payload?: { payment?: { entity?: { order_id?: unknown; id?: unknown } } };
   };
 
   if (event.event === "payment.captured") {
-    const orderId = event.payload?.payment?.entity?.order_id;
-    const paymentId = event.payload?.payment?.entity?.id;
+    const rawOrderId = event.payload?.payment?.entity?.order_id;
+    const rawPaymentId = event.payload?.payment?.entity?.id;
+    const orderId = typeof rawOrderId === "string" && rawOrderId ? rawOrderId : null;
+    const paymentId =
+      typeof rawPaymentId === "string" && rawPaymentId ? rawPaymentId : null;
     if (orderId) {
+      // Confirm only a visit that is still pending: the status is part of the
+      // conditional update, so a cancelled, completed or no-show visit keeps
+      // its status and never comes back to life.
+      await prisma.appointment.updateMany({
+        where: { razorpayOrderId: orderId, status: "pending" },
+        data: {
+          status: "confirmed",
+          paymentStatus: "paid",
+          ...(paymentId ? { razorpayPaymentId: paymentId } : {}),
+        },
+      });
+      // The payment is recorded for every visit of this order, so a late one
+      // for a cancelled visit can still be refunded.
       await prisma.appointment.updateMany({
         where: { razorpayOrderId: orderId },
         data: {
           paymentStatus: "paid",
-          razorpayPaymentId: paymentId,
-          status: "confirmed",
+          ...(paymentId ? { razorpayPaymentId: paymentId } : {}),
         },
       });
       await prisma.subscription.updateMany({
         where: { razorpayOrderId: orderId },
         data: {
           paymentStatus: "paid",
-          razorpayPaymentId: paymentId,
+          ...(paymentId ? { razorpayPaymentId: paymentId } : {}),
           status: "active",
         },
       });
@@ -50,7 +65,8 @@ export async function POST(req: Request) {
   }
 
   if (event.event === "payment.failed") {
-    const orderId = event.payload?.payment?.entity?.order_id;
+    const rawOrderId = event.payload?.payment?.entity?.order_id;
+    const orderId = typeof rawOrderId === "string" && rawOrderId ? rawOrderId : null;
     if (orderId) {
       await prisma.appointment.updateMany({
         where: { razorpayOrderId: orderId },

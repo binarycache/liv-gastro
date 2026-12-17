@@ -1,10 +1,31 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { store } from "@/lib/store";
-import { canManageDoctor, isStaff } from "@/lib/roles";
+import { getRequestUser } from "@/lib/mobile-auth";
+import { canManageDoctor } from "@/lib/roles";
+import { isPast, isValidSlotDate, isValidSlotTime } from "@/lib/slot-time";
 
 export const dynamic = "force-dynamic";
+
+type SlotInput = { doctorId: string; date: string; time: string };
+
+/** A slot body item, or null when any field is missing or of the wrong type. */
+function readSlot(value: unknown): SlotInput | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const { doctorId, date, time } = value as Record<string, unknown>;
+  if (typeof doctorId !== "string" || !doctorId) return null;
+  if (!isValidSlotDate(date) || !isValidSlotTime(time)) return null;
+  return { doctorId, date, time };
+}
+
+/** Why a slot cannot be created, or null when it can. */
+function slotProblem(slot: SlotInput): string | null {
+  if (isPast(slot.date, slot.time)) {
+    return "A slot cannot be created in the past.";
+  }
+  return null;
+}
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -13,62 +34,94 @@ export async function GET(req: Request) {
 
   let slots = await store.getSlots(doctorId);
   if (availableOnly) {
-    slots = slots.filter((s) => !s.booked);
+    slots = slots.filter((s) => !s.booked && !isPast(s.date, s.time));
   }
+  // Earliest first, so the app can show the next free times in order.
+  slots = [...slots].sort((a, b) =>
+    a.date === b.date
+      ? a.time < b.time
+        ? -1
+        : a.time > b.time
+          ? 1
+          : 0
+      : a.date < b.date
+        ? -1
+        : 1
+  );
   return NextResponse.json(slots);
 }
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session || !isStaff(session.user.role)) {
-    return NextResponse.json({ error: "Staff access required." }, { status: 403 });
+  const user = await getRequestUser(req);
+  if (!user) {
+    return NextResponse.json({ error: "Login required." }, { status: 401 });
   }
 
-  const body = await req.json().catch(() => ({}));
-  const { items, doctorId, date, time } = body;
-  const role = session.user.role;
-  const userDoctorId = session.user.doctorId;
-
-  if (Array.isArray(items)) {
-    const valid = items.filter(
-      (i: { doctorId: string; date: string; time: string }) =>
-        i.doctorId &&
-        i.date &&
-        i.time &&
-        canManageDoctor(role, userDoctorId, i.doctorId)
+  const body = await req.json().catch(() => null);
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json(
+      { error: "A JSON object is required." },
+      { status: 400 }
     );
-    if (valid.length === 0) {
+  }
+
+  const role = user.role;
+  const userDoctorId = user.doctorId;
+
+  if (Array.isArray((body as Record<string, unknown>).items)) {
+    const items = (body as Record<string, unknown>).items as unknown[];
+    const permitted: SlotInput[] = [];
+    for (const item of items) {
+      const slot = readSlot(item);
+      if (!slot) continue;
+      if (!canManageDoctor(role, userDoctorId, slot.doctorId)) continue;
+      permitted.push(slot);
+    }
+    if (permitted.length === 0) {
       return NextResponse.json(
         { error: "No slots you are allowed to create." },
         { status: 403 }
       );
     }
-    const count = await store.addSlotsBulk(valid);
+    const allowed = permitted.filter((slot) => !slotProblem(slot));
+    if (allowed.length === 0) {
+      return NextResponse.json(
+        { error: "A slot cannot be created in the past." },
+        { status: 400 }
+      );
+    }
+    const count = await store.addSlotsBulk(allowed);
     return NextResponse.json({ created: count }, { status: 201 });
   }
 
-  if (!doctorId || !date || !time) {
+  const slot = readSlot(body);
+  if (!slot) {
     return NextResponse.json(
-      { error: "doctorId, date and time are required." },
+      { error: "doctorId, date and time are required, as YYYY-MM-DD and HH:mm." },
       { status: 400 }
     );
   }
 
-  if (!canManageDoctor(role, userDoctorId, doctorId)) {
+  if (!canManageDoctor(role, userDoctorId, slot.doctorId)) {
     return NextResponse.json(
       { error: "You can only manage your own schedule." },
       { status: 403 }
     );
   }
 
-  const slot = await store.addSlot({ doctorId, date, time });
-  return NextResponse.json(slot, { status: 201 });
+  const problem = slotProblem(slot);
+  if (problem) {
+    return NextResponse.json({ error: problem }, { status: 400 });
+  }
+
+  const created = await store.addSlot(slot);
+  return NextResponse.json(created, { status: 201 });
 }
 
 export async function DELETE(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session || !isStaff(session.user.role)) {
-    return NextResponse.json({ error: "Staff access required." }, { status: 403 });
+  const user = await getRequestUser(req);
+  if (!user) {
+    return NextResponse.json({ error: "Login required." }, { status: 401 });
   }
 
   const { searchParams } = new URL(req.url);
@@ -81,7 +134,7 @@ export async function DELETE(req: Request) {
   if (!slot) {
     return NextResponse.json({ error: "Slot not found." }, { status: 404 });
   }
-  if (!canManageDoctor(session.user.role, session.user.doctorId, slot.doctorId)) {
+  if (!canManageDoctor(user.role, user.doctorId, slot.doctorId)) {
     return NextResponse.json(
       { error: "You can only manage your own schedule." },
       { status: 403 }
@@ -93,9 +146,29 @@ export async function DELETE(req: Request) {
       { status: 400 }
     );
   }
+  // A cancelled visit still names its slot, so the row cannot be deleted
+  // without losing that record. Say so instead of failing on the foreign key.
+  if (await store.slotHasAppointments(id)) {
+    return NextResponse.json(
+      {
+        error:
+          "This slot is kept by a cancelled appointment and cannot be deleted.",
+      },
+      { status: 400 }
+    );
+  }
 
   const ok = await store.deleteSlot(id);
-  if (!ok) {
+  if (ok === "referenced") {
+    return NextResponse.json(
+      {
+        error:
+          "This slot is kept by a cancelled appointment and cannot be deleted.",
+      },
+      { status: 400 }
+    );
+  }
+  if (ok === "missing") {
     return NextResponse.json({ error: "Slot not found." }, { status: 404 });
   }
   return NextResponse.json({ success: true });

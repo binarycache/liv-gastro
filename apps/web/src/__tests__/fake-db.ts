@@ -10,6 +10,7 @@
  * apps/web/prisma/schema.prisma when this file loads, so the fake follows the
  * schema. Errors are Prisma's own classes and codes: P2002 (unique),
  * P2003 (foreign key or restricted delete), P2025 (record not found).
+ * orderBy also takes a scalar of a to-one relation ({ slot: { date: "asc" } }).
  * Calls are lazy like PrismaPromise and each call is atomic. Transactions
  * (array and callback forms) roll back on error but take no locks, so awaits
  * interleave the way concurrent requests do. Anything the fake does not
@@ -523,28 +524,56 @@ function matchesWhere(def: ModelDef, row: Row, where: unknown): boolean {
   return true;
 }
 
+type SortStep = { def: ModelDef; field: FieldDef };
+type SortKey = { path: SortStep[]; dir: "asc" | "desc"; nulls: string | undefined };
+
+/**
+ * orderBy entries as paths: a scalar field, or a scalar of a to-one relation
+ * such as { slot: { date: "asc" } }. Ordering by a list relation is not supported.
+ */
+function sortKeys(def: ModelDef, o: Row, prefix: SortStep[]): SortKey[] {
+  return Object.entries(o).flatMap(([k, v]) => {
+    const field = fieldOf(def, k);
+    if (field.isRelation) {
+      if (field.list || !isPlainObject(v)) throw unsupported("orderBy on relation " + k);
+      return sortKeys(modelByName(field.type), v, [...prefix, { def, field }]);
+    }
+    const dir = typeof v === "string" ? v : (v as Row).sort;
+    const nulls = typeof v === "string" ? undefined : (v as Row).nulls;
+    return [{ path: [...prefix, { def, field }], dir: dir as "asc" | "desc", nulls: nulls as string | undefined }];
+  });
+}
+
+/** The value a sort key reads from a row; null when a relation on the path is empty. */
+function sortValue(row: Row, key: SortKey): unknown {
+  let cur: Row = row;
+  for (const { def, field } of key.path) {
+    if (!field.isRelation) return cur[field.name];
+    const next = relatedRows(def, cur, field)[0];
+    if (!next) return null;
+    cur = next;
+  }
+  return null;
+}
+
 function sortRows(def: ModelDef, rows: Row[], orderBy: unknown): Row[] {
   if (!orderBy) return rows;
   const list: unknown[] = Array.isArray(orderBy) ? orderBy : [orderBy];
-  const keys = list.flatMap((o) =>
-    Object.entries(o as Row).map(([k, v]) => {
-      if (fieldOf(def, k).isRelation) throw unsupported("orderBy on relation " + k);
-      const dir = typeof v === "string" ? v : (v as Row).sort;
-      const nulls = typeof v === "string" ? undefined : (v as Row).nulls;
-      return { k, dir: dir as "asc" | "desc", nulls: nulls as string | undefined };
-    })
-  );
+  const keys = list.flatMap((o) => sortKeys(def, o as Row, []));
   return [...rows].sort((a, b) => {
-    for (const { k, dir, nulls } of keys) {
-      const an = a[k] === null || a[k] === undefined;
-      const bn = b[k] === null || b[k] === undefined;
+    for (const key of keys) {
+      const { dir, nulls } = key;
+      const av = sortValue(a, key);
+      const bv = sortValue(b, key);
+      const an = av === null || av === undefined;
+      const bn = bv === null || bv === undefined;
       if (an && bn) continue;
       if (an || bn) {
         // Postgres: NULLS LAST for ascending, NULLS FIRST for descending.
         const nullsFirst = nulls ? nulls === "first" : dir === "desc";
         return an === nullsFirst ? -1 : 1;
       }
-      const c = compare(a[k], b[k]);
+      const c = compare(av, bv);
       if (c !== 0) return dir === "desc" ? -c : c;
     }
     return 0;

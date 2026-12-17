@@ -32,6 +32,8 @@ export interface AppointmentDto {
   id: string;
   doctorId: string;
   slotId: string;
+  /** The slot's date and time, nested by GET /api/appointments. */
+  slot?: { date: string; time: string } | null;
   patientUserId?: string | null;
   patientName: string;
   patientEmail: string;

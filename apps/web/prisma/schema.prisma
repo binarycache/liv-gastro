@@ -84,7 +84,10 @@ model ScheduleSlot {
   time     String
   booked   Boolean @default(false)
 
-  appointment Appointment?
+  /// Every visit ever booked on this slot, cancelled ones included. The slot
+  /// is free or booked through `booked`; the conditional update on that flag
+  /// is the only guard against a double booking.
+  appointments Appointment[]
 
   @@unique([doctorId, date, time])
   @@index([doctorId])
@@ -94,7 +97,7 @@ model Appointment {
   id            String   @id @default(cuid())
   doctorId      String
   doctor        Doctor   @relation(fields: [doctorId], references: [id])
-  slotId        String   @unique
+  slotId        String
   slot          ScheduleSlot @relation(fields: [slotId], references: [id])
   patientUserId String?
   patientUser   User?    @relation(fields: [patientUserId], references: [id])
@@ -114,6 +117,7 @@ model Appointment {
 
   @@index([doctorId])
   @@index([patientUserId])
+  @@index([slotId])
   @@index([razorpayOrderId])
 }
 

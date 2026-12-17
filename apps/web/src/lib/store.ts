@@ -1,10 +1,65 @@
 import { prisma } from "./prisma";
+import type { Prisma } from "@prisma/client";
 import type { Doctor, ScheduleSlot, Appointment, Subscription, Plan } from "./types";
 
 function uid(_prefix: string): string {
   return Math.random().toString(36).slice(2, 9);
 }
 void uid;
+
+/** An appointment as the app lists it, with the slot's date and time. */
+export type AppointmentWithSlot = Appointment & {
+  slot?: { date: string; time: string } | null;
+};
+
+/** Why an appointment action did not happen. */
+export type ActionFailure = "conflict" | "taken";
+
+/**
+ * Thrown inside a transaction so the whole action rolls back, then turned into
+ * a plain result by the caller. Never reaches the route as an exception.
+ */
+class ActionError extends Error {
+  constructor(readonly reason: ActionFailure, message: string) {
+    super(message);
+    this.name = "ActionError";
+  }
+}
+
+export type ActionResult =
+  | { ok: true; appointment: Appointment }
+  | { ok: false; reason: ActionFailure; message: string };
+
+/** A slot is free or booked; only the conditional update on `booked` may claim it. */
+const SLOT_ORDER = [
+  { slot: { date: "asc" } },
+  { slot: { time: "asc" } },
+] as const;
+
+/** The statuses a visit can still act from; anything else is final. */
+const LIVE_STATUSES = ["pending", "confirmed"];
+
+/**
+ * Run an appointment action in one transaction. A refusal is thrown inside so
+ * every write rolls back, then returned as a plain result: the route never
+ * sees an exception and never answers 500 for a lost race.
+ */
+async function runAction(
+  work: (tx: Prisma.TransactionClient) => Promise<Appointment | null>
+): Promise<ActionResult> {
+  try {
+    const appointment = await prisma.$transaction(work);
+    if (!appointment) {
+      return { ok: false, reason: "conflict", message: "Appointment not found." };
+    }
+    return { ok: true, appointment };
+  } catch (err) {
+    if (err instanceof ActionError) {
+      return { ok: false, reason: err.reason, message: err.message };
+    }
+    throw err;
+  }
+}
 
 export const store = {
   // Plans
@@ -56,20 +111,35 @@ export const store = {
     });
     return res.count;
   },
-  deleteSlot: async (id: string): Promise<boolean> => {
+  /**
+   * Delete a free slot. A slot that an appointment row still names cannot be
+   * deleted (the foreign key refuses it), so say which of the two happened
+   * instead of turning both into "not found".
+   */
+  deleteSlot: async (
+    id: string
+  ): Promise<"deleted" | "missing" | "referenced"> => {
     try {
       await prisma.scheduleSlot.delete({ where: { id } });
-      return true;
-    } catch {
-      return false;
+      return "deleted";
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === "P2003") return "referenced";
+      if (code === "P2025") return "missing";
+      throw err;
     }
   },
 
   // Appointments
-  getAppointments: async (doctorId?: string): Promise<Appointment[]> =>
-    prisma.appointment.findMany(
-      doctorId ? { where: { doctorId } } : undefined
-    ),
+  /** Every visit, or one doctor's, earliest slot first with the slot's date and time. */
+  getAppointments: async (
+    doctorId?: string
+  ): Promise<AppointmentWithSlot[]> =>
+    prisma.appointment.findMany({
+      where: doctorId ? { doctorId } : undefined,
+      include: { slot: { select: { date: true, time: true } } },
+      orderBy: [...SLOT_ORDER],
+    }),
   getPatientAppointments: async (userId: string): Promise<Appointment[]> =>
     prisma.appointment.findMany({
       where: { patientUserId: userId },
@@ -99,25 +169,115 @@ export const store = {
       });
     });
   },
-  updateAppointmentStatus: async (
-    id: string,
-    status: string
-  ): Promise<Appointment | null> => {
-    const existing = await prisma.appointment.findUnique({ where: { id } });
-    if (!existing) return null;
-    return prisma.$transaction(async (tx) => {
-      const appt = await tx.appointment.update({
-        where: { id },
-        data: { status },
+  /**
+   * Cancel a visit: the status moves only from a live state on the slot it
+   * still holds, and that slot is freed in the same transaction. A cancel and
+   * a reschedule racing means exactly one of them wins.
+   */
+  cancelAppointment: async (id: string): Promise<ActionResult> =>
+    runAction(async (tx) => {
+      const appt = await tx.appointment.findUnique({ where: { id } });
+      if (!appt) throw new ActionError("conflict", "Appointment not found.");
+      const moved = await tx.appointment.updateMany({
+        where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
+        data: { status: "cancelled" },
       });
-      if (status === "cancelled") {
-        await tx.scheduleSlot.update({
-          where: { id: appt.slotId },
+      if (moved.count === 0) {
+        throw new ActionError(
+          "conflict",
+          "This appointment can no longer be cancelled."
+        );
+      }
+      await tx.scheduleSlot.updateMany({
+        where: { id: appt.slotId },
+        data: { booked: false },
+      });
+      return tx.appointment.findUnique({ where: { id } });
+    }),
+  /**
+   * Move a visit to another slot of the same doctor. The new slot is claimed
+   * with the same conditional update as a booking; the old slot is freed only
+   * after the claim succeeded, so a failed move leaves everything as it was.
+   */
+  rescheduleAppointment: async (
+    id: string,
+    slotId: string
+  ): Promise<ActionResult> =>
+    runAction(async (tx) => {
+      const appt = await tx.appointment.findUnique({ where: { id } });
+      if (!appt) throw new ActionError("conflict", "Appointment not found.");
+      const claimed = await tx.scheduleSlot.updateMany({
+        where: { id: slotId, booked: false },
+        data: { booked: true },
+      });
+      if (claimed.count === 0) {
+        throw new ActionError("taken", "That slot is already booked.");
+      }
+      const moved = await tx.appointment.updateMany({
+        where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
+        data: { slotId },
+      });
+      if (moved.count === 0) {
+        // Someone else changed the visit first: give the new slot back.
+        await tx.scheduleSlot.updateMany({
+          where: { id: slotId },
           data: { booked: false },
         });
+        throw new ActionError(
+          "conflict",
+          "This appointment can no longer be moved."
+        );
       }
-      return appt;
-    });
+      await tx.scheduleSlot.updateMany({
+        where: { id: appt.slotId },
+        data: { booked: false },
+      });
+      return tx.appointment.findUnique({ where: { id } });
+    }),
+  /**
+   * Set a visit to completed or no-show. The slot stays booked: the patient
+   * was seen, or the time was held for them.
+   */
+  finishAppointment: async (
+    id: string,
+    status: "completed" | "no-show"
+  ): Promise<ActionResult> =>
+    runAction(async (tx) => {
+      const appt = await tx.appointment.findUnique({ where: { id } });
+      if (!appt) throw new ActionError("conflict", "Appointment not found.");
+      const moved = await tx.appointment.updateMany({
+        where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
+        data: { status },
+      });
+      if (moved.count === 0) {
+        throw new ActionError(
+          "conflict",
+          "This appointment can no longer change."
+        );
+      }
+      return tx.appointment.findUnique({ where: { id } });
+    }),
+  /** Confirm a pending visit; the admin page's own action. The slot stays booked. */
+  confirmAppointment: async (id: string): Promise<ActionResult> =>
+    runAction(async (tx) => {
+      const appt = await tx.appointment.findUnique({ where: { id } });
+      if (!appt) throw new ActionError("conflict", "Appointment not found.");
+      const moved = await tx.appointment.updateMany({
+        where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
+        data: { status: "confirmed" },
+      });
+      if (moved.count === 0) {
+        throw new ActionError(
+          "conflict",
+          "This appointment can no longer change."
+        );
+      }
+      return tx.appointment.findUnique({ where: { id } });
+    }),
+  /** True when any appointment row, cancelled ones included, still names this slot. */
+  slotHasAppointments: async (slotId: string): Promise<boolean> => {
+    const count = await prisma.appointment.count({ where: { slotId } });
+    return count > 0;
   },
 
   // Subscriptions
@@ -176,6 +336,11 @@ export const store = {
     prisma.user.findUnique({ where: { email: email.toLowerCase() } }),
   getUserById: async (id: string) =>
     prisma.user.findUnique({ where: { id } }),
+  /** The signed-in user with their doctor record, for GET /api/me. */
+  getUserWithDoctor: async (id: string) =>
+    prisma.user.findUnique({ where: { id }, include: { doctor: true } }),
+  updateUserPassword: async (id: string, passwordHash: string) =>
+    prisma.user.update({ where: { id }, data: { passwordHash } }),
   createUser: async (data: {
     email: string;
     name: string;

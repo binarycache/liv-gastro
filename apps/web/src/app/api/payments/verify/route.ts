@@ -18,12 +18,17 @@ export async function POST(req: Request) {
     razorpay_payment_id,
     razorpay_signature,
     appointmentId,
-  } = body as Record<string, string>;
+  } = (body ?? {}) as Record<string, unknown>;
 
+  // Every field is checked for type before it is used.
   if (
+    typeof razorpay_order_id !== "string" ||
     !razorpay_order_id ||
+    typeof razorpay_payment_id !== "string" ||
     !razorpay_payment_id ||
+    typeof razorpay_signature !== "string" ||
     !razorpay_signature ||
+    typeof appointmentId !== "string" ||
     !appointmentId
   ) {
     return NextResponse.json({ error: "Missing payment fields." }, { status: 400 });
@@ -53,20 +58,42 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Order mismatch." }, { status: 400 });
   }
 
-  const updated = await prisma.appointment.update({
-    where: { id: appointmentId },
+  // A payment confirms a visit only while it is still pending: the status is
+  // part of the conditional update, so a cancel that lands first wins and the
+  // visit never comes back. The payment itself is always recorded, so a late
+  // payment for a cancelled visit can still be refunded.
+  const confirmed = await prisma.appointment.updateMany({
+    where: { id: appointmentId, status: "pending" },
     data: {
+      status: "confirmed",
       paymentStatus: "paid",
       razorpayPaymentId: razorpay_payment_id,
       razorpayOrderId: razorpay_order_id,
-      status: "confirmed",
     },
   });
 
+  if (confirmed.count === 0) {
+    await prisma.appointment.updateMany({
+      where: { id: appointmentId },
+      data: {
+        paymentStatus: "paid",
+        razorpayPaymentId: razorpay_payment_id,
+        razorpayOrderId: razorpay_order_id,
+      },
+    });
+    return NextResponse.json(
+      {
+        error:
+          "This appointment is no longer open, so the payment was recorded but the visit was not confirmed.",
+      },
+      { status: 409 }
+    );
+  }
+
   return NextResponse.json({
     success: true,
-    appointmentId: updated.id,
-    status: updated.status,
-    paymentStatus: updated.paymentStatus,
+    appointmentId,
+    status: "confirmed",
+    paymentStatus: "paid",
   });
 }

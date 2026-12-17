@@ -11,7 +11,8 @@
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
-    "db:sections": "tsx prisma/sections.ts"
+    "db:sections": "tsx prisma/sections.ts",
+    "db:doctors": "tsx prisma/doctor-accounts.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

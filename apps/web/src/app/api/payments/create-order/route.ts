@@ -15,7 +15,10 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const appointmentId = body.appointmentId as string | undefined;
+  const appointmentId =
+    body && typeof body === "object" && typeof (body as Record<string, unknown>).appointmentId === "string"
+      ? ((body as Record<string, unknown>).appointmentId as string)
+      : undefined;
   if (!appointmentId) {
     return NextResponse.json(
       { error: "appointmentId is required." },
@@ -32,6 +35,18 @@ export async function POST(req: Request) {
   }
   if (appt.paymentStatus === "paid") {
     return NextResponse.json({ error: "Already paid." }, { status: 400 });
+  }
+  // Only a visit that is still open can be paid for: pending, or confirmed and
+  // not paid yet. A cancelled, completed or no-show visit must never come back
+  // through a payment, so no order is made for it.
+  const open =
+    appt.status === "pending" ||
+    (appt.status === "confirmed" && appt.paymentStatus !== "paid");
+  if (!open) {
+    return NextResponse.json(
+      { error: "This appointment can no longer be paid for." },
+      { status: 409 }
+    );
   }
 
   const doctor = await store.getDoctor(appt.doctorId);
@@ -53,14 +68,23 @@ export async function POST(req: Request) {
       },
     });
 
-    await prisma.appointment.update({
-      where: { id: appointmentId },
+    // Record the order only while the visit is still open: a cancel that lands
+    // between the read above and this write wins, and the visit keeps its own
+    // status and payment state.
+    const recorded = await prisma.appointment.updateMany({
+      where: { id: appointmentId, status: { in: ["pending", "confirmed"] } },
       data: {
         paymentStatus: "created",
         amountPaise,
         razorpayOrderId: order.id,
       },
     });
+    if (recorded.count === 0) {
+      return NextResponse.json(
+        { error: "This appointment can no longer be paid for." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       orderId: order.id,
