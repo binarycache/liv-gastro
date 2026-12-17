@@ -11,6 +11,7 @@
     "build": "npm run build -w @livgastro/web",
     "start": "npm run start -w @livgastro/web",
     "lint": "npm run lint -w @livgastro/web",
+    "test": "npm run test -w @livgastro/web",
     "db:push": "npm run db:push -w @livgastro/web",
     "db:seed": "npm run db:seed -w @livgastro/web",
     "mobile:start": "npm --prefix apps/mobile start",
