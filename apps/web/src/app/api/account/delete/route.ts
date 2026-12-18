@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { store } from "@/lib/store";
 import { getRequestUser } from "@/lib/mobile-auth";
-import { requestAccountDeletion } from "@/lib/account-deletion";
+import {
+  VisitStillLiveError,
+  requestAccountDeletion,
+} from "@/lib/account-deletion";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +52,16 @@ export async function POST(req: Request) {
     }
   }
 
-  const result = await requestAccountDeletion(user.id, new Date());
+  let result: Awaited<ReturnType<typeof requestAccountDeletion>>;
+  try {
+    result = await requestAccountDeletion(user.id, new Date());
+  } catch (err) {
+    // A visit stayed live after every try to cancel it: nothing was changed.
+    if (err instanceof VisitStillLiveError) {
+      return NextResponse.json({ error: "Please try again." }, { status: 409 });
+    }
+    throw err;
+  }
   if (!result.ok) {
     return result.reason === "not-patient"
       ? NextResponse.json(

@@ -128,6 +128,11 @@ export default function AppointmentsScreen() {
   }, []);
 
   const { upcoming, past } = useMemo(() => split(items, now), [items, now]);
+  // A cancelled visit is never "upcoming", even when its date is ahead, so it
+  // sits here; the heading says so, and its card shows the Cancelled pill.
+  const pastHeading = past.some((a) => a.status === "cancelled")
+    ? "Past and cancelled"
+    : "Past";
   // The admin has no visits of their own: the Clinic summary replaces the list.
   const isAdmin = user?.role === "ADMIN";
 
@@ -306,7 +311,7 @@ export default function AppointmentsScreen() {
 
         {!isAdmin && past.length > 0 ? (
           <>
-            <Overline>Past</Overline>
+            <Overline>{pastHeading}</Overline>
             {past.map(renderCard)}
           </>
         ) : null}

@@ -81,10 +81,12 @@ export default function RegisterForm({ googleEnabled }: Props) {
           <h1 className="text-2xl font-bold tracking-tight text-brand-600">
             Create your account
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-[var(--lg-body)]">
-            Sign up with Google in one tap, or use email. Returning patients can
-            use the same Google account to sign in.
-          </p>
+          {googleEnabled && (
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--lg-body)]">
+              Sign up with Google in one tap, or use email. Returning patients can
+              use the same Google account to sign in.
+            </p>
+          )}
 
           {googleEnabled && (
             <div className="mt-6 space-y-2">

@@ -122,6 +122,18 @@ async function cancelUnpaidPlans(
   });
 }
 
+/**
+ * Thrown when a visit is still live and ahead after every try to cancel it (a
+ * rare race with the clinic). It rolls the transaction back; the request route
+ * answers 409 so the patient can simply try again.
+ */
+export class VisitStillLiveError extends Error {
+  constructor() {
+    super("A visit of the account could not be cancelled.");
+    this.name = "VisitStillLiveError";
+  }
+}
+
 /** How many times a refused cancel is read again and tried again. */
 const CANCEL_TRIES = 3;
 
@@ -171,7 +183,7 @@ async function cancelWhileLive(
     visit = again;
   }
   if (isLiveAndAhead(visit, now)) {
-    throw new Error("A visit of the account could not be cancelled.");
+    throw new VisitStillLiveError();
   }
 }
 
