@@ -37,6 +37,7 @@ function RootNavigator() {
         <Stack.Screen name="doctors" options={{ title: "Doctors" }} />
         <Stack.Screen name="plans" options={{ title: "Health plans" }} />
         <Stack.Screen name="doctor/[id]" options={{ title: "Book visit" }} />
+        <Stack.Screen name="consult/[id]" options={{ title: "Online consultation" }} />
         <Stack.Screen name="login" options={{ title: "Sign in", presentation: "modal" }} />
         <Stack.Screen name="register" options={{ title: "Sign up", presentation: "modal" }} />
       </Stack>

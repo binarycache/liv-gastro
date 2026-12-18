@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,6 +30,8 @@ import {
   formatLongDate,
   formatTimeLabel,
   isSlotPast,
+  slotStartMs,
+  videoEndsMs,
 } from "../../src/lib/slot-format";
 
 /** The statuses a visit can still be changed from. */
@@ -42,21 +44,44 @@ function statusLabel(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-/** A live visit whose time has not passed yet. */
+/** A live visit whose time has not passed yet: it can still be moved or cancelled. */
 function isUpcoming(a: Appointment): boolean {
   if (!LIVE.includes(a.status)) return false;
   if (!a.slot) return true;
   return !isSlotPast(a.slot.date, a.slot.time);
 }
 
+/**
+ * A live visit that still belongs under Upcoming. An online consultation stays
+ * there until its room closes, because the patient can join after it starts.
+ */
+function isCurrent(a: Appointment, now: number): boolean {
+  if (!LIVE.includes(a.status)) return false;
+  if (!a.slot) return true;
+  if (a.mode === "video") return now <= videoEndsMs(a.slot.date, a.slot.time);
+  return !isSlotPast(a.slot.date, a.slot.time, now);
+}
+
+/** Where the Join consultation button stands for a visit right now. */
+function joinState(a: Appointment, now: number): "early" | "open" | "ended" {
+  if (!a.slot) return "early";
+  if (now > videoEndsMs(a.slot.date, a.slot.time)) return "ended";
+  const opensAt = a.videoOpensAt ? Date.parse(a.videoOpensAt) : slotStartMs(a.slot.date, a.slot.time);
+  if (Number.isNaN(opensAt) || now < opensAt) return "early";
+  return "open";
+}
+
 /** Upcoming first (soonest first), then past (most recent first). */
-function split(items: Appointment[]): { upcoming: Appointment[]; past: Appointment[] } {
+function split(
+  items: Appointment[],
+  now: number
+): { upcoming: Appointment[]; past: Appointment[] } {
   const upcoming = items
-    .filter(isUpcoming)
+    .filter((a) => isCurrent(a, now))
     .sort((a, b) => (a.slot?.date ?? "").localeCompare(b.slot?.date ?? "") ||
       (a.slot?.time ?? "").localeCompare(b.slot?.time ?? ""));
   const past = items
-    .filter((a) => !isUpcoming(a))
+    .filter((a) => !isCurrent(a, now))
     .sort((a, b) => (b.slot?.date ?? "").localeCompare(a.slot?.date ?? "") ||
       (b.slot?.time ?? "").localeCompare(a.slot?.time ?? ""));
   return { upcoming, past };
@@ -70,6 +95,8 @@ export default function AppointmentsScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // The clock the Join button follows: it switches on by itself when the room opens.
+  const [now, setNow] = useState(() => Date.now());
 
   // The reschedule sheet: the visit being moved and that doctor's free times.
   const [moving, setMoving] = useState<Appointment | null>(null);
@@ -119,7 +146,12 @@ export default function AppointmentsScreen() {
     [departments]
   );
 
-  const { upcoming, past } = useMemo(() => split(items), [items]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const { upcoming, past } = useMemo(() => split(items, now), [items, now]);
 
   async function cancel(a: Appointment) {
     if (!token) return;
@@ -214,6 +246,7 @@ export default function AppointmentsScreen() {
   function renderCard(a: Appointment) {
     const upcomingCard = isUpcoming(a);
     const video = a.mode === "video";
+    const join = video && isCurrent(a, now) ? joinState(a, now) : null;
     const section = sectionName(a.departmentId);
     const busy = busyId === a.id;
     return (
@@ -237,15 +270,21 @@ export default function AppointmentsScreen() {
           </View>
         </View>
 
-        {video && upcomingCard ? (
-          <Pressable style={[styles.joinBtn, styles.btnDisabled]} disabled>
+        {join === "early" || join === "open" ? (
+          <Pressable
+            style={[styles.joinBtn, join === "early" && styles.btnDisabled]}
+            disabled={join === "early"}
+            onPress={() => router.push(`/consult/${a.id}`)}
+          >
             <Ionicons name="videocam-outline" size={16} color="#fff" />
             <View>
               <Text style={styles.joinText}>Join consultation</Text>
               <Text style={styles.joinHint}>
-                {a.videoOpensAt
-                  ? `Opens at ${formatClinicTime(a.videoOpensAt)}`
-                  : "Opens before the visit"}
+                {join === "open"
+                  ? "Open now"
+                  : a.videoOpensAt
+                    ? `Opens at ${formatClinicTime(a.videoOpensAt)}`
+                    : "Opens before the visit"}
               </Text>
             </View>
           </Pressable>

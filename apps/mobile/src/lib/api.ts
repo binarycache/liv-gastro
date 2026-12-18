@@ -70,6 +70,15 @@ export type Appointment = {
   videoOpensAt?: string | null;
 };
 
+/** What POST /api/consult/token answers: a short-lived pass into one private room. */
+export type ConsultPass = {
+  url: string;
+  token: string;
+  roomName: string;
+  identity: string;
+  expiresAt: string;
+};
+
 /** The signed-in user as GET /api/me answers, with the phone when the clinic has it. */
 export type Me = MobileUser & { phone?: string | null };
 
@@ -90,11 +99,17 @@ export type BookingRequest = {
  */
 export class ApiError extends Error {
   readonly status: number;
+  /** The server's machine code (for example TOO_EARLY), when it sent one. */
+  readonly code?: string;
+  /** The whole JSON answer, for the few screens that need more than the message. */
+  readonly data?: Record<string, unknown>;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string, data?: Record<string, unknown>) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
+    this.data = data;
   }
 }
 
@@ -130,9 +145,12 @@ async function request<T>(
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    const body = data as { error?: string; code?: string };
     throw new ApiError(
-      (data as { error?: string }).error || `Request failed (${res.status})`,
-      res.status
+      body.error || `Request failed (${res.status})`,
+      res.status,
+      typeof body.code === "string" ? body.code : undefined,
+      data as Record<string, unknown>
     );
   }
   return data as T;
@@ -182,6 +200,12 @@ export const api = {
       method: "PATCH",
       token,
       body: JSON.stringify({ id, action: "reschedule", slotId }),
+    }),
+  consultToken: (token: string, appointmentId: string) =>
+    request<ConsultPass>("/api/consult/token", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ appointmentId }),
     }),
   version: () =>
     request<{

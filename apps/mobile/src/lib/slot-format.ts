@@ -77,6 +77,14 @@ export function slotStartMs(date: string, time: string): number {
   );
 }
 
+/** A video visit's room stays open this long after the slot starts (the server's rule). */
+export const VIDEO_WINDOW_MINUTES = 60;
+
+/** The instant an online consultation's room closes, in milliseconds since the epoch. */
+export function videoEndsMs(date: string, time: string): number {
+  return slotStartMs(date, time) + VIDEO_WINDOW_MINUTES * 60 * 1000;
+}
+
 /** True when the slot starts before now. An unreadable slot counts as past. */
 export function isSlotPast(date: string, time: string, now: number = Date.now()): boolean {
   const start = slotStartMs(date, time);

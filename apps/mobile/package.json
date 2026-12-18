@@ -15,7 +15,11 @@
     "apk:release": "node ./scripts/build-standalone-apk.js --release"
   },
   "dependencies": {
+    "@config-plugins/react-native-webrtc": "15.0.2",
     "@expo/vector-icons": "^15.0.2",
+    "@livekit/react-native": "3.2.0",
+    "@livekit/react-native-expo-plugin": "1.2.0",
+    "@livekit/react-native-webrtc": "150.2.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~57.0.25",
     "expo-constants": "~57.0.19",
@@ -26,6 +30,7 @@
     "expo-splash-screen": "~57.0.0",
     "expo-status-bar": "~57.0.1",
     "expo-web-browser": "~57.0.3",
+    "livekit-client": "2.26.3",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-gesture-handler": "~2.32.0",
