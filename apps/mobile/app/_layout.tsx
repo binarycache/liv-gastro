@@ -10,6 +10,7 @@ import { SourceSans3_700Bold } from "@expo-google-fonts/source-sans-3/700Bold";
 import { SourceSans3_800ExtraBold } from "@expo-google-fonts/source-sans-3/800ExtraBold";
 import { AuthProvider, useAuth } from "../src/lib/auth";
 import { BootSplash } from "../src/components/BootSplash";
+import { AccountNoticeSheet } from "../src/components/AccountNotice";
 import { areFontsReady, colors, fonts, headerOptions, setFontsReady } from "../src/lib/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -82,11 +83,14 @@ function RootNavigator({ fontsSettled }: { fontsSettled: boolean }) {
           <Stack.Screen name="doctors" options={{ title: "Doctors" }} />
           <Stack.Screen name="plans" options={{ title: "Health plans" }} />
           <Stack.Screen name="doctor/[id]" options={{ title: "Doctor" }} />
+          <Stack.Screen name="account" options={{ title: "Profile" }} />
+          <Stack.Screen name="delete-account" options={{ title: "Delete account" }} />
         </Stack.Protected>
         <Stack.Screen name="consult/[id]" options={{ title: "Online consultation" }} />
         <Stack.Screen name="login" options={{ title: "Sign in", presentation: "modal" }} />
         <Stack.Screen name="register" options={{ title: "Sign up", presentation: "modal" }} />
       </Stack>
+      <AccountNoticeSheet />
     </ThemeProvider>
   );
 }

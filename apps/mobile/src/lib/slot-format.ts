@@ -7,6 +7,20 @@
 const CLINIC_OFFSET_MINUTES = 5 * 60 + 30;
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const FULL_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const MONTHS = [
   "Jan",
   "Feb",
@@ -120,6 +134,14 @@ export function formatDayHeading(date: string, today: string): string {
   if (date === today) return `Today, ${label}`;
   if (date === addDays(today, 1)) return `Tomorrow, ${label}`;
   return label;
+}
+
+/** An ISO instant (UTC) as the clinic's calendar day, for example "17 January 2027". */
+export function formatClinicDay(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "";
+  const shifted = new Date(ms + CLINIC_OFFSET_MINUTES * 60 * 1000);
+  return `${shifted.getUTCDate()} ${FULL_MONTHS[shifted.getUTCMonth()]} ${shifted.getUTCFullYear()}`;
 }
 
 /** An ISO instant (UTC) as clinic wall clock time, for example "6:45 pm". */

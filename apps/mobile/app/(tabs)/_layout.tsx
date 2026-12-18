@@ -1,10 +1,23 @@
+import type { ColorValue } from "react-native";
 import { Tabs } from "expo-router";
 import { tabIcon, tabLabel, useTabScreenOptions } from "../../src/components/tab-bar";
 import { BrandTitle } from "../../src/components/Brand";
+import { ProfileButton } from "../../src/components/ProfileButton";
+import { useAuth } from "../../src/lib/auth";
 
 // Each section has one name: the header title and the tab label are its short name.
 export default function TabsLayout() {
-  const screenOptions = useTabScreenOptions();
+  const baseOptions = useTabScreenOptions();
+  const { user } = useAuth();
+  // A patient's Profile (privacy, terms, Delete account) opens from every tab's header.
+  // The admin uses these tabs too and has no account to delete, so no button.
+  const screenOptions =
+    user?.role === "PATIENT"
+      ? {
+          ...baseOptions,
+          headerRight: ({ tintColor }: { tintColor?: ColorValue }) => <ProfileButton tintColor={tintColor} />,
+        }
+      : baseOptions;
 
   return (
     <Tabs screenOptions={screenOptions}>

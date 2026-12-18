@@ -52,7 +52,9 @@ export async function userForCredential(
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
-  pages: { signIn: "/login" },
+  // next-auth sends its errors (a refused Google sign-in is AccessDenied) to the
+  // login page too, which shows a plain message for the ones it knows.
+  pages: { signIn: "/login", error: "/login" },
   providers: [
     CredentialsProvider({
       name: "Credentials",

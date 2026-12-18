@@ -1,0 +1,33 @@
+{
+  "subtask": "s5",
+  "checkpoints": [
+    {
+      "id": "s5.c1",
+      "title": "Visual polish of the new screens and pages",
+      "kind": "polish",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/account.tsx",
+        "apps/mobile/app/delete-account.tsx",
+        "apps/mobile/src/components/**",
+        "apps/web/src/app/(main)/privacy/**",
+        "apps/web/src/app/(main)/terms/**",
+        "apps/web/src/app/(main)/delete-account/**",
+        "apps/web/src/components/**",
+        "apps/web/src/app/login/**",
+        "apps/web/src/app/register/**"
+      ],
+      "seam": "The Profile and Delete account screens in the app; the website privacy, terms, delete-account, login and register pages",
+      "risk": "R1",
+      "checks": [
+        "G1"
+      ],
+      "checksWhy": "Pixels only; G2 runs on the polish row by the engine; G1 keeps the web suite green",
+      "surface": [
+        "mobile",
+        "web"
+      ]
+    }
+  ]
+}

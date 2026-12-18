@@ -5,6 +5,7 @@ import { useAuth } from "../src/lib/auth";
 import { MobileUser, errorText } from "../src/lib/api";
 import { colors } from "../src/lib/theme";
 import { Button, Text, TextInput } from "../src/components/ui";
+import { LegalAgreement } from "../src/components/LegalAgreement";
 
 export default function LoginScreen() {
   const { login, user } = useAuth();
@@ -63,6 +64,7 @@ export default function LoginScreen() {
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button label="Sign in" onPress={submit} loading={busy} style={styles.btn} />
+      <LegalAgreement style={styles.legal} />
       <Button
         label="New patient? Create an account"
         variant="link"
@@ -79,5 +81,6 @@ const styles = StyleSheet.create({
   lead: { marginTop: 6, marginBottom: 18, color: colors.body, fontSize: 16 },
   btn: { marginTop: 8 },
   link: { marginTop: 10 },
+  legal: { marginTop: 12 },
   error: { color: colors.danger, marginBottom: 8 },
 });

@@ -146,6 +146,24 @@ export default function LoginForm({ googleEnabled, notice }: Props) {
             </button>
           </form>
 
+          <p className="mt-4 text-center text-xs leading-relaxed text-[var(--lg-body)]">
+            By continuing you agree to the{" "}
+            <Link
+              href="/terms"
+              className="font-medium text-teal-700 underline hover:text-teal-800"
+            >
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/privacy"
+              className="font-medium text-teal-700 underline hover:text-teal-800"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </p>
+
           <p className="mt-6 text-center text-sm text-[var(--lg-body)]">
             New patient?{" "}
             <Link

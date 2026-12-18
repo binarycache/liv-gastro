@@ -1,0 +1,24 @@
+{
+  "subtask": "s4",
+  "checkpoints": [
+    {
+      "id": "s4.c1",
+      "title": "Verify the whole journey across the rows",
+      "kind": "verify",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "The app on the emulator and the website against a local backend: book, delete the account, slot free again, sign in to keep it; existing journeys",
+      "risk": "R2",
+      "checks": [
+        "G1",
+        "verify"
+      ],
+      "checksWhy": "The deletion API (s1), the screens (s2) and the store settings (s3) meet only in the full journey; the API rules are covered by the s1 gate tests, so one real run on the emulator and the website plus the whole web suite is enough",
+      "surface": [
+        "mobile",
+        "web"
+      ]
+    }
+  ]
+}

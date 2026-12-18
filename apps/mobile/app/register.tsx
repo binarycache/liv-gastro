@@ -6,6 +6,7 @@ import { useAuth } from "../src/lib/auth";
 import { errorText } from "../src/lib/api";
 import { colors } from "../src/lib/theme";
 import { Button, Text, TextInput } from "../src/components/ui";
+import { LegalAgreement } from "../src/components/LegalAgreement";
 
 export default function RegisterScreen() {
   const { register } = useAuth();
@@ -73,6 +74,7 @@ export default function RegisterScreen() {
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button label="Create account" onPress={submit} loading={busy} style={styles.btn} />
+      <LegalAgreement style={styles.legal} />
       <Button
         label="Already have an account? Sign in"
         variant="link"
@@ -89,5 +91,6 @@ const styles = StyleSheet.create({
   lead: { marginTop: 6, marginBottom: 18, color: colors.body, fontSize: 16 },
   btn: { marginTop: 8 },
   link: { marginTop: 10 },
+  legal: { marginTop: 12 },
   error: { color: colors.danger, marginBottom: 8 },
 });
