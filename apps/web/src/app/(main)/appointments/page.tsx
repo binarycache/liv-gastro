@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getRequestUser } from "@/lib/mobile-auth";
 import { store } from "@/lib/store";
 import { formatDate, initials } from "@/lib/format";
 
@@ -14,12 +13,12 @@ const statusStyles: Record<string, string> = {
 };
 
 export default async function AppointmentsPage() {
-  const session = await getServerSession(authOptions);
-  if (!session || !session.user?.id) {
+  const user = await getRequestUser();
+  if (!user) {
     redirect("/login?callbackUrl=/appointments");
   }
 
-  const appts = await store.getPatientAppointments(session.user.id);
+  const appts = await store.getPatientAppointments(user.id);
   const rows = await Promise.all(
     appts.map(async (a) => ({
       appt: a,
@@ -28,7 +27,7 @@ export default async function AppointmentsPage() {
     }))
   );
 
-  const firstName = session.user.name?.split(/\s+/)[0] ?? "there";
+  const firstName = user.name?.split(/\s+/)[0] ?? "there";
 
   return (
     <div className="space-y-8">

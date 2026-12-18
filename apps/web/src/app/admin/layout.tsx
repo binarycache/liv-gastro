@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { getRequestUser } from "@/lib/mobile-auth";
+import { isStaff } from "@/lib/roles";
 import AdminNav from "@/components/AdminNav";
 import LogoutButton from "@/components/LogoutButton";
 
@@ -10,8 +11,12 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerSession(authOptions);
-  const role = session?.user?.role ?? "ADMIN";
+  // The middleware only reads the cookie; who the person is now, and their
+  // role, come from the database through the one sign-in check.
+  const user = await getRequestUser();
+  if (!user) redirect("/login?callbackUrl=/admin");
+  if (!isStaff(user.role)) redirect("/");
+  const role = user.role;
 
   return (
     <div className="min-h-screen bg-[var(--lg-surface-muted)]">
@@ -31,9 +36,7 @@ export default async function AdminLayout({
                 LivGastro Admin
               </p>
               <p className="text-xs leading-tight text-slate-500">
-                {session?.user?.name
-                  ? `${session.user.name} · ${role}`
-                  : "Clinic management"}
+                {user.name ? `${user.name} · ${role}` : "Clinic management"}
               </p>
             </div>
           </div>

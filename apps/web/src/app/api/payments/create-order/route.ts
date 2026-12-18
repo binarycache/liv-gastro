@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getRequestUser } from "@/lib/mobile-auth";
 import { store } from "@/lib/store";
 import { getRazorpayClient, publicRazorpayKey } from "@/lib/razorpay";
 import { prisma } from "@/lib/prisma";
@@ -9,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 /** Create a Razorpay order for an appointment fee (INR paise). */
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
+  const user = await getRequestUser();
+  if (!user) {
     return NextResponse.json({ error: "Login required." }, { status: 401 });
   }
 
@@ -30,7 +29,7 @@ export async function POST(req: Request) {
   if (!appt) {
     return NextResponse.json({ error: "Appointment not found." }, { status: 404 });
   }
-  if (appt.patientUserId && appt.patientUserId !== session.user.id) {
+  if (appt.patientUserId && appt.patientUserId !== user.id) {
     return NextResponse.json({ error: "Not your appointment." }, { status: 403 });
   }
   if (appt.paymentStatus === "paid") {
@@ -64,7 +63,7 @@ export async function POST(req: Request) {
       notes: {
         appointmentId,
         doctorId: doctor.id,
-        patientUserId: session.user.id,
+        patientUserId: user.id,
       },
     });
 

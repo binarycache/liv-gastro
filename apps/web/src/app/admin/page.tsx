@@ -1,8 +1,17 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getRequestUser } from "@/lib/mobile-auth";
+import { isStaff } from "@/lib/roles";
 import { store } from "@/lib/store";
 import { formatDate, initials } from "@/lib/format";
 
 export default async function AdminDashboardPage() {
+  // The middleware is only a first filter (it reads the cookie, not the row):
+  // the page asks the one sign-in check itself before it reads clinic data.
+  const user = await getRequestUser();
+  if (!user) redirect("/login?callbackUrl=/admin");
+  if (!isStaff(user.role)) redirect("/");
+
   const [doctors, appts, subs, slots] = await Promise.all([
     store.getDoctors(),
     store.getAppointments(),

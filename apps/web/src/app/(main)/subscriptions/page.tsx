@@ -1,16 +1,12 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getRequestUser } from "@/lib/mobile-auth";
 import { store } from "@/lib/store";
 import SubscribeForm from "@/components/SubscribeForm";
 import { formatDate, formatCurrency } from "@/lib/format";
 
 export default async function SubscriptionsPage() {
-  const session = await getServerSession(authOptions);
+  const user = await getRequestUser();
   const plans = await store.getPlans();
-  const subs =
-    session?.user?.id
-      ? await store.getPatientSubscriptions(session.user.id)
-      : [];
+  const subs = user ? await store.getPatientSubscriptions(user.id) : [];
 
   return (
     <div className="space-y-10">

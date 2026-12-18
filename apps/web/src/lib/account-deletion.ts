@@ -102,23 +102,82 @@ export async function requestAccountDeletion(
       };
     }
     await cancelUpcomingVisits(tx, userId, now);
-    await tx.subscription.updateMany({
-      where: {
-        patientUserId: userId,
-        status: "pending",
-        paymentStatus: { not: "paid" },
-      },
-      data: { status: "cancelled" },
-    });
+    await cancelUnpaidPlans(tx, userId);
     return { ok: true, deletionDueAt: dueAt };
   }, TRANSACTION_OPTIONS);
 }
 
+/** Cancel the patient's plan requests that are still pending and unpaid. */
+async function cancelUnpaidPlans(
+  tx: Prisma.TransactionClient,
+  userId: string
+): Promise<void> {
+  await tx.subscription.updateMany({
+    where: {
+      patientUserId: userId,
+      status: "pending",
+      paymentStatus: { not: "paid" },
+    },
+    data: { status: "cancelled" },
+  });
+}
+
+/** How many times a refused cancel is read again and tried again. */
+const CANCEL_TRIES = 3;
+
+type VisitWithSlot = {
+  id: string;
+  status: string;
+  slot?: { date: string; time: string } | null;
+};
+
 /**
- * Cancel the patient's visits that have not started (slot date and time are
- * clinic time). Each goes through the store's cancel, so the slot is freed by
- * the same code as an ordinary cancel. A visit that someone else changed in
- * the meantime is no longer live and is left alone.
+ * A visit that is still live and has not started (slot date and time are
+ * clinic time). A time that cannot be read counts as ahead: no live visit may
+ * remain.
+ */
+function isLiveAndAhead(visit: VisitWithSlot, now: Date): boolean {
+  if (!LIVE_STATUSES.includes(visit.status)) return false;
+  const start = visit.slot
+    ? slotStart(visit.slot.date, visit.slot.time).getTime()
+    : Number.NaN;
+  return Number.isNaN(start) || start >= now.getTime();
+}
+
+/**
+ * Cancel one visit through the store's cancel, so the slot is freed by the
+ * same code as an ordinary cancel. A refused cancel means someone changed the
+ * visit since it was read (the clinic moved it to another slot, say): read it
+ * again and, while it is still live and ahead, cancel it again. A visit that
+ * is no longer live or has started is left alone. If it is still live and
+ * ahead after the tries, the error rolls the caller's transaction back, so a
+ * live visit never survives a request or an erase.
+ */
+async function cancelWhileLive(
+  tx: Prisma.TransactionClient,
+  first: VisitWithSlot,
+  now: Date
+): Promise<void> {
+  let visit = first;
+  for (let attempt = 0; attempt < CANCEL_TRIES; attempt += 1) {
+    if (!isLiveAndAhead(visit, now)) return;
+    const result = await store.cancelAppointmentWithin(tx, visit.id);
+    if (result.ok) return;
+    const again = await tx.appointment.findUnique({
+      where: { id: visit.id },
+      include: { slot: { select: { date: true, time: true } } },
+    });
+    if (!again) return;
+    visit = again;
+  }
+  if (isLiveAndAhead(visit, now)) {
+    throw new Error("A visit of the account could not be cancelled.");
+  }
+}
+
+/**
+ * Cancel the patient's visits that have not started. A visit that someone
+ * else changed in the meantime is no longer live and is left alone.
  */
 async function cancelUpcomingVisits(
   tx: Prisma.TransactionClient,
@@ -130,13 +189,7 @@ async function cancelUpcomingVisits(
     include: { slot: { select: { date: true, time: true } } },
   });
   for (const visit of live) {
-    const start = visit.slot
-      ? slotStart(visit.slot.date, visit.slot.time).getTime()
-      : Number.NaN;
-    // A time that cannot be read is cancelled too: no live visit may remain.
-    const started = !Number.isNaN(start) && start < now.getTime();
-    if (started) continue;
-    await store.cancelAppointmentWithin(tx, visit.id);
+    await cancelWhileLive(tx, visit, now);
   }
 }
 
@@ -158,6 +211,28 @@ export async function restoreAccountIfPending(userId: string): Promise<boolean> 
   return restored.count > 0;
 }
 
+/** What a sign-in that proved who the person is does with the account. */
+export type KeepAccount = { ok: true; restored: boolean } | { ok: false };
+
+/**
+ * The one step every sign-in takes after the password (or Google) proved who
+ * the person is: an active account is kept as it is; a pending one is kept by
+ * clearing both dates. When nothing was restored, the row is read again: if the
+ * purge erased the account since it was read, the sign-in is refused like an
+ * unknown account (the caller answers what it answers for a wrong password).
+ * One that someone else restored a moment ago is simply active.
+ */
+export async function keepAccountOnSignIn(
+  row: DeletionDates & { id: string }
+): Promise<KeepAccount> {
+  if (accountState(row) !== "pending") return { ok: true, restored: false };
+  if (await restoreAccountIfPending(row.id)) return { ok: true, restored: true };
+  const current = await store.getUserById(row.id);
+  return accountState(current) === "active"
+    ? { ok: true, restored: false }
+    : { ok: false };
+}
+
 export type PurgeCounts = {
   erasedAccounts: number;
   erasedVisits: number;
@@ -168,8 +243,9 @@ export type PurgeCounts = {
 class NotDue extends Error {}
 
 /**
- * Erase one due patient in its own transaction: their visit and plan rows lose
- * the login and get retainUntil, then the user row goes. The last write only
+ * Erase one due patient in its own transaction: their live upcoming visits and
+ * pending unpaid plan requests are cancelled, their visit and plan rows lose the login and get retainUntil, then
+ * the user row goes. The last write only
  * deletes a row that is still a patient and still due, so a person who signed
  * in again a moment ago keeps the account and the whole transaction rolls back.
  * True when the account was erased.
@@ -179,6 +255,13 @@ async function eraseAccount(id: string, now: Date): Promise<boolean> {
     await prisma.$transaction(async (tx) => {
       const row = await tx.user.findUnique({ where: { id } });
       if (!row || row.role !== "PATIENT" || !isDue(row, now)) throw new NotDue();
+
+      // Any visit still live and ahead (one that slipped in after the request)
+      // is cancelled through the one cancel path before the account goes, so
+      // its slot is free again and no live visit is left without a patient.
+      await cancelUpcomingVisits(tx, id, now);
+      // The same for a plan request still pending and unpaid.
+      await cancelUnpaidPlans(tx, id);
 
       const visits = await tx.appointment.findMany({
         where: { patientUserId: id },

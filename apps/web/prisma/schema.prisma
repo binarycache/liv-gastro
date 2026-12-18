@@ -108,7 +108,8 @@ model Appointment {
   slotId        String
   slot          ScheduleSlot @relation(fields: [slotId], references: [id])
   patientUserId String?
-  patientUser   User?    @relation(fields: [patientUserId], references: [id])
+  /// Restrict: an erase that leaves a row linked fails and rolls back, so no login is lost silently.
+  patientUser   User?    @relation(fields: [patientUserId], references: [id], onDelete: Restrict)
   patientName   String
   patientEmail  String
   patientPhone  String
@@ -137,7 +138,8 @@ model Subscription {
   plan          Plan     @relation(fields: [planId], references: [id])
   planName      String
   patientUserId String?
-  patientUser   User?    @relation(fields: [patientUserId], references: [id])
+  /// Restrict: an erase that leaves a row linked fails and rolls back, so no login is lost silently.
+  patientUser   User?    @relation(fields: [patientUserId], references: [id], onDelete: Restrict)
   patientName   String
   patientEmail  String
   patientPhone  String

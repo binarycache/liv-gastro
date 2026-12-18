@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { store, type ActionResult } from "@/lib/store";
+import { AccountNotActiveError, store, type ActionResult } from "@/lib/store";
 import { getRequestUser, type MobileUser } from "@/lib/mobile-auth";
 import { isPast, minutesUntil } from "@/lib/slot-time";
 import { withVideoOpensAt } from "@/lib/video-consult";
@@ -157,18 +157,30 @@ export async function POST(req: Request) {
 
   const consentAt = mode === "video" ? new Date() : null;
 
-  const appt = await store.addAppointment({
-    doctorId,
-    slotId,
-    patientUserId: user.id,
-    patientName: user.name,
-    patientEmail: user.email,
-    patientPhone,
-    reason,
-    mode,
-    departmentId,
-    consentAt,
-  });
+  let appt;
+  try {
+    appt = await store.addAppointment({
+      doctorId,
+      slotId,
+      patientUserId: user.id,
+      patientName: user.name,
+      patientEmail: user.email,
+      patientPhone,
+      reason,
+      mode,
+      departmentId,
+      consentAt,
+    });
+  } catch (err) {
+    // The account asked to be deleted after the sign-in check: signed out now.
+    if (err instanceof AccountNotActiveError) {
+      return NextResponse.json(
+        { error: "Please log in as a patient to book an appointment." },
+        { status: 401 }
+      );
+    }
+    throw err;
+  }
 
   if (!appt) {
     return NextResponse.json(

@@ -2,10 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { store } from "@/lib/store";
 import { signMobileToken } from "@/lib/mobile-auth";
-import {
-  accountState,
-  restoreAccountIfPending,
-} from "@/lib/account-deletion";
+import { keepAccountOnSignIn } from "@/lib/account-deletion";
 
 export const dynamic = "force-dynamic";
 
@@ -37,9 +34,16 @@ export async function POST(req: Request) {
     );
   }
 
-  // The right password while the account waits to be deleted keeps it.
-  const restored =
-    accountState(user) === "pending" && (await restoreAccountIfPending(user.id));
+  // The right password while the account waits to be deleted keeps it. An
+  // account the purge erased in the meantime is refused like an unknown one.
+  const kept = await keepAccountOnSignIn(user);
+  if (!kept.ok) {
+    return NextResponse.json(
+      { error: "Invalid email or password." },
+      { status: 401 }
+    );
+  }
+  const restored = kept.restored;
 
   const mobileUser = {
     id: user.id,

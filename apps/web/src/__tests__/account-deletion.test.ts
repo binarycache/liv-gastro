@@ -829,7 +829,7 @@ describe("POST /api/auth/register with the email of a pending account", () => {
 
     expect(res).toMatchObject({
       status: 409,
-      body: { error: "This account is scheduled for deletion. Sign in to keep it." },
+      body: { error: "An account with this email already exists. Sign in to use it." },
     });
     expect(await snapshot()).toEqual(before);
   });
