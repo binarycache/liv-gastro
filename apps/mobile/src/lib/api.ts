@@ -1,4 +1,6 @@
 import Constants from "expo-constants";
+// Type-only import: Babel erases it, so Metro never has to bundle the workspace package.
+import type { DepartmentDto } from "@livgastro/shared";
 
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ||
@@ -23,7 +25,12 @@ export type Doctor = {
   fee: number;
   imageColor: string;
   slug?: string | null;
+  /** Medical council number, shown on video consults. */
+  registrationNumber?: string | null;
 };
+
+/** A clinic section the app shows as a tab, tied to its doctors (GET /api/departments). */
+export type Department = DepartmentDto;
 
 export type Plan = {
   id: string;
@@ -51,6 +58,13 @@ export type Appointment = {
   patientEmail: string;
   reason: string;
   status: string;
+  /** clinic or video. */
+  mode?: string;
+  departmentId?: string | null;
+  /** The slot's date and time, nested by GET /api/appointments. */
+  slot?: { date: string; time: string } | null;
+  /** When Join becomes active for a video visit (ISO string), else null. */
+  videoOpensAt?: string | null;
 };
 
 async function request<T>(
@@ -75,6 +89,7 @@ async function request<T>(
 
 export const api = {
   doctors: () => request<Doctor[]>("/api/doctors"),
+  departments: () => request<Department[]>("/api/departments"),
   doctor: (id: string) => request<Doctor>(`/api/doctors/${id}`),
   slots: (doctorId: string) =>
     request<Slot[]>(`/api/schedules?doctorId=${doctorId}&available=1`),

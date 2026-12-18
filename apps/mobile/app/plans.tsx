@@ -8,8 +8,8 @@ import {
   ActivityIndicator,
   Linking,
 } from "react-native";
-import { api, colors, Plan, formatInr, API_URL } from "../../src/lib/api";
-import { useAuth } from "../../src/lib/auth";
+import { api, colors, Plan, formatInr, API_URL } from "../src/lib/api";
+import { useAuth } from "../src/lib/auth";
 import { router } from "expo-router";
 
 export default function PlansScreen() {

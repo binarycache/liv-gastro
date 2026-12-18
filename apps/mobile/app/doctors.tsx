@@ -9,8 +9,8 @@ import {
   Image,
 } from "react-native";
 import { Link } from "expo-router";
-import { api, colors, Doctor, formatInr } from "../../src/lib/api";
-import { doctorImageSource } from "../../src/lib/doctor-images";
+import { api, colors, Doctor, formatInr } from "../src/lib/api";
+import { doctorImageSource } from "../src/lib/doctor-images";
 
 export default function DoctorsScreen() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
