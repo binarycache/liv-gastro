@@ -1,0 +1,30 @@
+{
+  "schema": "mythyaverse.task-tree.review-inputs.v1",
+  "task": "mobile-full-app",
+  "cp": "s2.c1",
+  "fingerprint": "1087f197d5cad63919d5e0f1e416610e0ecabcc012d52c6c47ab51609572c4fc",
+  "base_sha": "fe924701e36a3163353071c08ec4103e5e540295",
+  "source": "base",
+  "review_md_blob": null,
+  "diff": "be819b78ac5392059e99d58e683ce8e294462a12..8dca6f90c2394e59331322689c58d6c3ad658f9a",
+  "checked": 22,
+  "fired": [
+    {
+      "id": "RC-01",
+      "file": ".claude/skills/verify-livgastro/scripts/common.ps1"
+    },
+    {
+      "id": "RC-03",
+      "file": ".claude/skills/verify-livgastro/SKILL.md"
+    },
+    {
+      "id": "RC-04",
+      "file": ".claude/skills/verify-livgastro/scripts/common.ps1"
+    },
+    {
+      "id": "RC-05",
+      "file": ".claude/skills/verify-livgastro/scripts/common.ps1"
+    }
+  ],
+  "written": "2026-12-18T03:54:08Z"
+}
