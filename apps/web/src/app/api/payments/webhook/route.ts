@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createHmac } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,9 @@ export async function POST(req: Request) {
   const raw = await req.text();
   const signature = req.headers.get("x-razorpay-signature") ?? "";
   const expected = createHmac("sha256", secret).update(raw).digest("hex");
-  if (expected !== signature) {
+  const given = Buffer.from(signature, "utf8");
+  const wanted = Buffer.from(expected, "utf8");
+  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
     return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
   }
 
@@ -54,7 +56,7 @@ export async function POST(req: Request) {
         },
       });
       await prisma.subscription.updateMany({
-        where: { razorpayOrderId: orderId },
+        where: { razorpayOrderId: orderId, status: "pending" },
         data: {
           paymentStatus: "paid",
           ...(paymentId ? { razorpayPaymentId: paymentId } : {}),

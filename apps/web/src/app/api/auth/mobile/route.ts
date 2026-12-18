@@ -41,6 +41,6 @@ export async function POST(req: Request) {
     doctorId: user.doctorId ?? null,
   };
 
-  const token = signMobileToken(mobileUser);
+  const token = signMobileToken(mobileUser, 30, user.tokenVersion ?? 0);
   return NextResponse.json({ token, user: mobileUser });
 }

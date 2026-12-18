@@ -9,6 +9,8 @@ const statusStyles: Record<string, string> = {
   pending: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200",
   confirmed: "bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-200",
   cancelled: "bg-red-50 text-red-700 ring-1 ring-inset ring-red-200",
+  completed: "bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200",
+  "no-show": "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200",
 };
 
 export default async function AppointmentsPage() {
@@ -119,6 +121,11 @@ export default async function AppointmentsPage() {
                   {doctor?.specialty}
                   {slot && ` · ${formatDate(slot.date)} at ${slot.time}`}
                 </p>
+                {a.mode === "video" ? (
+                  <p className="mt-0.5 text-xs font-medium text-teal-700">
+                    Online consultation (join from the app)
+                  </p>
+                ) : null}
                 {a.reason ? (
                   <p className="mt-0.5 text-xs text-slate-400">{a.reason}</p>
                 ) : null}

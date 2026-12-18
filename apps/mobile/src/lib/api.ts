@@ -48,6 +48,8 @@ export type Slot = {
   date: string;
   time: string;
   booked: boolean;
+  /** Removed by the doctor but kept for the visits that name it; never shown. */
+  closed?: boolean;
 };
 
 export type Appointment = {
@@ -229,7 +231,7 @@ export const api = {
       token,
     }),
   changePassword: (token: string, currentPassword: string, newPassword: string) =>
-    request<{ success: boolean }>("/api/auth/password", {
+    request<{ success: boolean; token?: string }>("/api/auth/password", {
       method: "POST",
       token,
       body: JSON.stringify({ currentPassword, newPassword }),

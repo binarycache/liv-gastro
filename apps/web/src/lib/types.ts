@@ -42,6 +42,8 @@ export interface ScheduleSlot {
   date: string; // ISO date YYYY-MM-DD
   time: string; // HH:mm
   booked: boolean;
+  /** Removed by the doctor but kept for the visits that name it. */
+  closed?: boolean;
 }
 
 export type AppointmentStatus = string;

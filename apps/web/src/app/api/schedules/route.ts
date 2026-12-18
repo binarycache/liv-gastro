@@ -34,7 +34,7 @@ export async function GET(req: Request) {
 
   let slots = await store.getSlots(doctorId);
   if (availableOnly) {
-    slots = slots.filter((s) => !s.booked && !isPast(s.date, s.time));
+    slots = slots.filter((s) => !s.booked && !s.closed && !isPast(s.date, s.time));
   }
   // Earliest first, so the app can show the next free times in order.
   slots = [...slots].sort((a, b) =>
@@ -146,28 +146,9 @@ export async function DELETE(req: Request) {
       { status: 400 }
     );
   }
-  // A cancelled visit still names its slot, so the row cannot be deleted
-  // without losing that record. Say so instead of failing on the foreign key.
-  if (await store.slotHasAppointments(id)) {
-    return NextResponse.json(
-      {
-        error:
-          "This slot is kept by a cancelled appointment and cannot be deleted.",
-      },
-      { status: 400 }
-    );
-  }
-
-  const ok = await store.deleteSlot(id);
-  if (ok === "referenced") {
-    return NextResponse.json(
-      {
-        error:
-          "This slot is kept by a cancelled appointment and cannot be deleted.",
-      },
-      { status: 400 }
-    );
-  }
+  // A cancelled visit still names its slot, so the row is closed instead of
+  // deleted: the record stays and the time is never offered or booked again.
+  const ok = await store.removeSlot(id);
   if (ok === "missing") {
     return NextResponse.json({ error: "Slot not found." }, { status: 404 });
   }

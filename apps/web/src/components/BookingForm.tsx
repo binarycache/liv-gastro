@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import type { ScheduleSlot } from "@/lib/types";
 import { formatDate } from "@/lib/format";
+import { isPast } from "@/lib/slot-time";
 
 export default function BookingForm({
   doctorId,
@@ -21,7 +22,9 @@ export default function BookingForm({
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const available = slots.filter((s) => !s.booked);
+  const available = slots.filter(
+    (s) => !s.booked && !s.closed && !isPast(s.date, s.time)
+  );
   const byDate = available.reduce<Record<string, ScheduleSlot[]>>((acc, s) => {
     (acc[s.date] ??= []).push(s);
     return acc;

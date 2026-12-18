@@ -14,6 +14,8 @@ type AuthState = {
     phone?: string;
   }) => Promise<MobileUser>;
   logout: () => Promise<void>;
+  /** Keep a fresh token after the server ended the old ones (a password change). */
+  replaceToken: (token: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -96,6 +98,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const res = await api.register(input);
         await persist(res.token, res.user);
         return res.user;
+      },
+      replaceToken: async (nextToken) => {
+        setToken(nextToken);
+        await SecureStore.setItemAsync(TOKEN_KEY, nextToken);
       },
       logout: async () => {
         setToken(null);

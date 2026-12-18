@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { store } from "@/lib/store";
-import { getRequestUser } from "@/lib/mobile-auth";
+import { getRequestUser, signMobileToken } from "@/lib/mobile-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +58,17 @@ export async function POST(req: Request) {
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
-  await store.updateUserPassword(row.id, passwordHash);
+  const updated = await store.updateUserPassword(row.id, passwordHash);
 
-  return NextResponse.json({ success: true });
+  // Every token signed before the change stops working. The caller gets a
+  // fresh one, so the app that changed the password stays signed in.
+  const mobileUser = {
+    id: updated.id,
+    email: updated.email,
+    name: updated.name,
+    role: updated.role,
+    doctorId: updated.doctorId ?? null,
+  };
+  const token = signMobileToken(mobileUser, 30, updated.tokenVersion ?? 0);
+  return NextResponse.json({ success: true, token });
 }

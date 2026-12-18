@@ -24,6 +24,7 @@ import {
 import { useAuth } from "../src/lib/auth";
 import { SlotPicker } from "../src/components/SlotPicker";
 import { formatDayLabel, formatTimeLabel } from "../src/lib/slot-format";
+import { PHONE_HELP, REASON_MAX_LENGTH, cleanPhone } from "../src/lib/validate";
 
 type Mode = "clinic" | "video";
 
@@ -57,7 +58,7 @@ export default function BookScreen() {
 
   const [doctorsLoad, setDoctorsLoad] = useState<DoctorsLoad | null>(null);
   const [doctorsTry, setDoctorsTry] = useState(0);
-  const [mode, setMode] = useState<Mode>(readMode(params.mode));
+  const [chosenMode, setMode] = useState<Mode>(readMode(params.mode));
   const [doctorId, setDoctorId] = useState<string | null>(params.doctor ?? null);
 
   const [slotsLoad, setSlotsLoad] = useState<SlotsLoad | null>(null);
@@ -76,6 +77,10 @@ export default function BookScreen() {
   const doctorsKey = `${departmentId}#${doctorsTry}`;
   const doctorsLoading = !doctorsLoad || doctorsLoad.key !== doctorsKey;
   const doctors = doctorsLoad?.doctors ?? [];
+  // Online consultations need the video settings on the server. Unknown (the
+  // sections did not load) is treated as set up; the server decides at Join.
+  const videoOff = (doctorsLoad?.departments ?? []).some((d) => d.videoEnabled === false);
+  const mode: Mode = videoOff ? "clinic" : chosenMode;
   const doctorsError = doctorsLoading ? "" : doctorsLoad?.error ?? "";
 
   const department = useMemo(
@@ -181,21 +186,36 @@ export default function BookScreen() {
       );
       return;
     }
+    const cleanedPhone = cleanPhone(phone);
+    if (cleanedPhone === null) {
+      setError(PHONE_HELP);
+      return;
+    }
+    if (reason.trim().length > REASON_MAX_LENGTH) {
+      setError(`The reason can be at most ${REASON_MAX_LENGTH} characters.`);
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
-      await api.book(token, {
+      const booked = await api.book(token, {
         doctorId,
         slotId: slot.id,
         departmentId: departmentId || null,
         mode,
         consent: needsConsent ? consent : undefined,
         reason: reason.trim(),
-        patientPhone: phone.trim(),
+        patientPhone: cleanedPhone,
       });
-      Alert.alert("Booked", "Your appointment is confirmed.", [
-        { text: "OK", onPress: () => router.replace("/appointments") },
-      ]);
+      // Say what the server answered: a visit the clinic still has to confirm is not "booked".
+      const confirmed = booked.status === "confirmed";
+      Alert.alert(
+        confirmed ? "Booked" : "Request sent",
+        confirmed
+          ? "Your appointment is confirmed."
+          : "Request sent. The clinic will confirm your visit.",
+        [{ text: "OK", onPress: () => router.replace("/appointments") }]
+      );
     } catch (e) {
       if (isConflict(e)) {
         setChosen(null);
@@ -235,7 +255,8 @@ export default function BookScreen() {
         </Pressable>
         <Pressable
           onPress={() => setMode("video")}
-          style={[styles.mode, mode === "video" && styles.modeActive]}
+          disabled={videoOff}
+          style={[styles.mode, mode === "video" && styles.modeActive, videoOff && styles.modeOff]}
         >
           <Ionicons
             name="videocam-outline"
@@ -247,6 +268,11 @@ export default function BookScreen() {
           </Text>
         </Pressable>
       </View>
+      {videoOff ? (
+        <Text style={styles.hint}>
+          Online consultations are not set up yet. Please book a clinic visit for now.
+        </Text>
+      ) : null}
 
       <Text style={styles.step}>2. Doctor</Text>
       {doctorsLoading ? (
@@ -310,6 +336,7 @@ export default function BookScreen() {
         placeholderTextColor="#94a3b8"
         value={phone}
         onChangeText={setPhone}
+        maxLength={20}
         keyboardType="phone-pad"
       />
       <TextInput
@@ -318,6 +345,7 @@ export default function BookScreen() {
         placeholderTextColor="#94a3b8"
         value={reason}
         onChangeText={setReason}
+        maxLength={REASON_MAX_LENGTH}
         multiline
       />
 
@@ -392,6 +420,7 @@ const styles = StyleSheet.create({
   modeActive: { backgroundColor: colors.navy, borderColor: colors.navy },
   modeText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
   modeTextActive: { color: "#fff" },
+  modeOff: { opacity: 0.45 },
   doctor: {
     flexDirection: "row",
     alignItems: "center",

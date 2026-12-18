@@ -155,7 +155,7 @@ export default function TodayScreen() {
         {a.patientPhone ? (
           <Pressable
             style={styles.phoneRow}
-            onPress={() => Linking.openURL(`tel:${a.patientPhone}`).catch(() => {})}
+            onPress={() => Linking.openURL(`tel:${encodeURIComponent(a.patientPhone ?? "")}`).catch(() => {})}
             accessibilityRole="button"
             accessibilityLabel={`Call ${a.patientName}`}
           >

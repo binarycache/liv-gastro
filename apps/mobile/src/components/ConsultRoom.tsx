@@ -12,8 +12,8 @@ import {
   useRoomContext,
   useTracks,
 } from "@livekit/react-native";
-import { LocalVideoTrack, MediaDeviceFailure, Track } from "livekit-client";
-import type { RoomOptions } from "livekit-client";
+import { DisconnectReason, LocalVideoTrack, MediaDeviceFailure, Track } from "livekit-client";
+import type { LocalParticipant, RoomOptions } from "livekit-client";
 import { colors } from "../lib/api";
 
 // Sets up WebRTC for JavaScript. The consult screen loads this file only when
@@ -29,8 +29,10 @@ type Props = {
   /** The doctor's name and medical council number, shown for the whole call. */
   doctorName: string;
   registrationNumber?: string | null;
-  /** Called when the call ends: hang up, or the connection is closed. */
+  /** Called when the person hangs up. */
   onLeave: () => void;
+  /** Called when a connected call ends without Hang up (the connection was lost or closed). */
+  onDropped: () => void;
   /** Called when the room cannot be joined; the message is in plain words. */
   onFailed: (message: string) => void;
   /** Called when the phone refuses the camera or the microphone. */
@@ -43,11 +45,16 @@ export function ConsultRoom({
   doctorName,
   registrationNumber,
   onLeave,
+  onDropped,
   onFailed,
   onPermissionDenied,
 }: Props) {
   const connected = useRef(false);
   const hungUp = useRef(false);
+  // Set once the screen has been told how this call ended, so it is told only once.
+  const ended = useRef(false);
+  // A short plain-words message over the call; the call itself carries on.
+  const [notice, setNotice] = useState("");
   // The phone's audio session (speaker, bluetooth, call volume) lives as long as the call.
   useEffect(() => {
     AudioSession.startAudioSession();
@@ -62,24 +69,59 @@ export function ConsultRoom({
     connected.current = true;
   }, []);
 
-  // A disconnect before the call ever connected is a failed join, not a hang-up
-  // (livekit-client reports Disconnected before the error). Once connected, or
-  // after the person hangs up, it ends the call.
-  const handleDisconnected = useCallback(() => {
-    if (hungUp.current || connected.current) onLeave();
-    else onFailed("The call could not be connected. Check your internet and try again.");
-  }, [onLeave, onFailed]);
+  const deny = useCallback(() => {
+    if (ended.current || hungUp.current) return;
+    ended.current = true;
+    onPermissionDenied();
+  }, [onPermissionDenied]);
 
-  const handleError = useCallback(() => {
-    if (hungUp.current) return;
+  const fail = useCallback(() => {
+    if (ended.current || hungUp.current) return;
+    ended.current = true;
     onFailed("The call could not be connected. Check your internet and try again.");
   }, [onFailed]);
 
+  // A disconnect before the call ever connected is a failed join (livekit-client
+  // reports Disconnected before the error). A connected call that closes without
+  // Hang up was dropped. Leaving the screen ourselves is neither.
+  const handleDisconnected = useCallback(
+    (reason?: DisconnectReason) => {
+      if (hungUp.current || ended.current) return;
+      if (reason === DisconnectReason.CLIENT_INITIATED) return;
+      if (connected.current) {
+        ended.current = true;
+        onDropped();
+      } else {
+        fail();
+      }
+    },
+    [onDropped, fail]
+  );
+
+  // A refused camera or microphone is a permission problem, never "check your
+  // internet". After the call connected, any other error (a camera that would
+  // not start, a track that would not publish) keeps the call and says so.
+  const handleError = useCallback(
+    (error: Error) => {
+      if (hungUp.current || ended.current) return;
+      if (MediaDeviceFailure.getFailure(error) === MediaDeviceFailure.PermissionDenied) {
+        deny();
+      } else if (connected.current) {
+        setNotice("Your camera or microphone could not start. The call is still on.");
+      } else {
+        fail();
+      }
+    },
+    [deny, fail]
+  );
+
   const handleMediaFailure = useCallback(
     (failure?: MediaDeviceFailure) => {
-      if (failure === MediaDeviceFailure.PermissionDenied) onPermissionDenied();
+      if (hungUp.current || ended.current) return;
+      if (failure === MediaDeviceFailure.PermissionDenied) deny();
+      else if (failure) setNotice("Your camera or microphone could not start. The call is still on.");
     },
-    [onPermissionDenied]
+    [deny]
   );
 
   // Leaving is safe to call twice: the screen ignores the second call.
@@ -104,6 +146,8 @@ export function ConsultRoom({
       <RoomView
         doctorName={doctorName}
         registrationNumber={registrationNumber}
+        notice={notice}
+        setNotice={setNotice}
         onHangUp={handleHangUp}
       />
     </LiveKitRoom>
@@ -113,8 +157,14 @@ export function ConsultRoom({
 function RoomView({
   doctorName,
   registrationNumber,
+  notice,
+  setNotice,
   onHangUp,
-}: Pick<Props, "doctorName" | "registrationNumber"> & { onHangUp: () => void }) {
+}: Pick<Props, "doctorName" | "registrationNumber"> & {
+  notice: string;
+  setNotice: (message: string) => void;
+  onHangUp: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
@@ -136,8 +186,16 @@ function RoomView({
         const prior = before.current;
         before.current = null;
         if (prior) {
-          if (prior.mic) localParticipant.setMicrophoneEnabled(true).catch(() => {});
-          if (prior.cam) localParticipant.setCameraEnabled(true).catch(() => {});
+          if (prior.mic) {
+            localParticipant
+              .setMicrophoneEnabled(true)
+              .catch(() => setNotice("Could not turn the microphone on"));
+          }
+          if (prior.cam) {
+            turnCameraOn(localParticipant, facing.current).catch(() =>
+              setNotice("Could not turn the camera on")
+            );
+          }
         }
       } else if (before.current === null) {
         before.current = {
@@ -149,12 +207,15 @@ function RoomView({
       }
     });
     return () => sub.remove();
-  }, [localParticipant]);
+  }, [localParticipant, setNotice]);
 
   async function toggleMic() {
     setBusy(true);
+    setNotice("");
     try {
       await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+    } catch {
+      setNotice(isMicrophoneEnabled ? "Could not mute the microphone" : "Could not turn the microphone on");
     } finally {
       setBusy(false);
     }
@@ -162,8 +223,13 @@ function RoomView({
 
   async function toggleCamera() {
     setBusy(true);
+    setNotice("");
     try {
-      await localParticipant.setCameraEnabled(!isCameraEnabled);
+      if (isCameraEnabled) await localParticipant.setCameraEnabled(false);
+      else await turnCameraOn(localParticipant, facing.current);
+    } catch {
+      // The button follows the real state of the camera, so it stays honest.
+      setNotice(isCameraEnabled ? "Could not turn the camera off" : "Could not turn the camera on");
     } finally {
       setBusy(false);
     }
@@ -231,6 +297,12 @@ function RoomView({
         </View>
       ) : null}
 
+      {notice ? (
+        <View style={[styles.notice, { bottom: insets.bottom + 112 }]} accessibilityLiveRegion="polite">
+          <Text style={styles.noticeText}>{notice}</Text>
+        </View>
+      ) : null}
+
       <View style={[styles.controls, { paddingBottom: insets.bottom + 16 }]}>
         <RoundButton
           icon={isMicrophoneEnabled ? "mic-outline" : "mic-off-outline"}
@@ -256,6 +328,17 @@ function RoomView({
       </View>
     </View>
   );
+}
+
+/**
+ * Turn the camera on again with the facing mode in use. The old track remembers
+ * the device it was first given, and the phone can refuse that device after the
+ * camera was stopped (OverconstrainedError), so a fresh track is made instead.
+ */
+async function turnCameraOn(participant: LocalParticipant, facingMode: "user" | "environment") {
+  const old = participant.getTrackPublication(Track.Source.Camera)?.track;
+  if (old) await participant.unpublishTrack(old, true);
+  await participant.setCameraEnabled(true, { facingMode });
 }
 
 function RoundButton({
@@ -329,6 +412,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     backgroundColor: "rgba(0,28,60,0.55)",
   },
+  notice: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    backgroundColor: "rgba(185,28,28,0.92)",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  noticeText: { color: "#fff", fontWeight: "600", textAlign: "center" },
   btnWrap: { alignItems: "center", width: 74 },
   btn: {
     width: 52,

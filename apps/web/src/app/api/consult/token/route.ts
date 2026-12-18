@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { prisma } from "@/lib/prisma";
 import { getRequestUser } from "@/lib/mobile-auth";
 import {
@@ -147,6 +147,8 @@ export async function POST(req: Request) {
     room: roomName,
     roomJoin: true,
     canPublish: true,
+    canPublishData: false,
+    canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
     canSubscribe: true,
   });
 

@@ -1,0 +1,28 @@
+{
+  "subtask": "s4",
+  "checkpoints": [
+    {
+      "id": "s4.c1",
+      "title": "Verify the whole task: patient, doctor, admin, video, payments off",
+      "kind": "verify",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/**"
+      ],
+      "seam": "The API journeys (patient books, doctor manages, consult token) and the app on the emulator",
+      "risk": "R3",
+      "checks": [
+        "tests",
+        "G1",
+        "G3.review",
+        "G3.security",
+        "verify"
+      ],
+      "checksWhy": "Several rows meet here (booking rules, roles, tokens, the call); a release to patients with auth and health data: acceptance tests across the journeys, one survey and review, one security survey of the whole diff; and the S4a run on the emulator (patient books online, doctor sees it, both join, reschedule, mark done, website pages load)",
+      "surface": [
+        "mobile"
+      ]
+    }
+  ]
+}

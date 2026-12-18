@@ -18,6 +18,8 @@ model User {
   doctor       Doctor?  @relation(fields: [doctorId], references: [id], onDelete: SetNull)
   image        String?
   createdAt    DateTime @default(now())
+  /// Raised when the password changes; a mobile token carries the value it was signed with.
+  tokenVersion Int      @default(0)
 
   appointments  Appointment[]
   subscriptions Subscription[]
@@ -83,6 +85,8 @@ model ScheduleSlot {
   date     String
   time     String
   booked   Boolean @default(false)
+  /// Removed by the doctor but kept, because visits still name it. Never offered or bookable.
+  closed   Boolean @default(false)
 
   /// Every visit ever booked on this slot, cancelled ones included. The slot
   /// is free or booked through `booked`; the conditional update on that flag

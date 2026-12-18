@@ -95,21 +95,77 @@ export const store = {
 
   // Schedules
   getSlots: async (doctorId?: string): Promise<ScheduleSlot[]> =>
-    prisma.scheduleSlot.findMany(doctorId ? { where: { doctorId } } : undefined),
+    prisma.scheduleSlot.findMany({
+      where: doctorId ? { doctorId, closed: false } : { closed: false },
+    }),
   getSlot: async (id: string): Promise<ScheduleSlot | null> =>
     prisma.scheduleSlot.findUnique({ where: { id } }),
+  /**
+   * Add a free slot. A time the doctor removed earlier is still stored as a
+   * closed row (visits name it), so adding it again opens that row.
+   */
   addSlot: async (
-    data: Omit<ScheduleSlot, "id" | "booked">
-  ): Promise<ScheduleSlot> =>
-    prisma.scheduleSlot.create({ data: { ...data, booked: false } }),
+    data: Omit<ScheduleSlot, "id" | "booked" | "closed">
+  ): Promise<ScheduleSlot> => {
+    const existing = await prisma.scheduleSlot.findUnique({
+      where: {
+        doctorId_date_time: {
+          doctorId: data.doctorId,
+          date: data.date,
+          time: data.time,
+        },
+      },
+    });
+    if (existing?.closed) {
+      return prisma.scheduleSlot.update({
+        where: { id: existing.id },
+        data: { closed: false },
+      });
+    }
+    return prisma.scheduleSlot.create({
+      data: { ...data, booked: false, closed: false },
+    });
+  },
   addSlotsBulk: async (
-    items: Array<Omit<ScheduleSlot, "id" | "booked">>
+    items: Array<Omit<ScheduleSlot, "id" | "booked" | "closed">>
   ): Promise<number> => {
     const res = await prisma.scheduleSlot.createMany({
       data: items,
       skipDuplicates: true,
     });
-    return res.count;
+    const reopened =
+      items.length === 0
+        ? { count: 0 }
+        : await prisma.scheduleSlot.updateMany({
+            where: {
+              closed: true,
+              OR: items.map((i) => ({
+                doctorId: i.doctorId,
+                date: i.date,
+                time: i.time,
+              })),
+            },
+            data: { closed: false },
+          });
+    return res.count + reopened.count;
+  },
+  /**
+   * Remove a free slot the doctor no longer offers. A slot that a visit still
+   * names (a cancelled one) cannot be deleted, so it is closed instead: it
+   * stays for the record and is never offered or booked again.
+   */
+  removeSlot: async (id: string): Promise<"deleted" | "closed" | "missing"> => {
+    const close = async () => {
+      const closed = await prisma.scheduleSlot.updateMany({
+        where: { id, booked: false },
+        data: { closed: true },
+      });
+      return closed.count > 0 ? ("closed" as const) : ("missing" as const);
+    };
+    if (await store.slotHasAppointments(id)) return close();
+    const result = await store.deleteSlot(id);
+    if (result === "referenced") return close();
+    return result === "deleted" ? "deleted" : "missing";
   },
   /**
    * Delete a free slot. A slot that an appointment row still names cannot be
@@ -163,7 +219,7 @@ export const store = {
     const { slotId, ...rest } = data;
     return prisma.$transaction(async (tx) => {
       const claimed = await tx.scheduleSlot.updateMany({
-        where: { id: slotId, booked: false },
+        where: { id: slotId, booked: false, closed: false },
         data: { booked: true },
       });
       if (claimed.count === 0) return null;
@@ -210,7 +266,7 @@ export const store = {
       const appt = await tx.appointment.findUnique({ where: { id } });
       if (!appt) throw new ActionError("conflict", "Appointment not found.");
       const claimed = await tx.scheduleSlot.updateMany({
-        where: { id: slotId, booked: false },
+        where: { id: slotId, booked: false, closed: false },
         data: { booked: true },
       });
       if (claimed.count === 0) {
@@ -342,8 +398,12 @@ export const store = {
   /** The signed-in user with their doctor record, for GET /api/me. */
   getUserWithDoctor: async (id: string) =>
     prisma.user.findUnique({ where: { id }, include: { doctor: true } }),
+  /** Set a new password and end every mobile token signed before it. */
   updateUserPassword: async (id: string, passwordHash: string) =>
-    prisma.user.update({ where: { id }, data: { passwordHash } }),
+    prisma.user.update({
+      where: { id },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    }),
   createUser: async (data: {
     email: string;
     name: string;

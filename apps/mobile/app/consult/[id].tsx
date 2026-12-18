@@ -17,7 +17,9 @@ import { useAuth } from "../../src/lib/auth";
 import { formatClinicTime } from "../../src/lib/slot-format";
 
 type Stage =
+  | { kind: "prejoin" }
   | { kind: "loading" }
+  | { kind: "dropped" }
   | { kind: "problem"; title: string; message: string; retry: boolean }
   | { kind: "denied" }
   | { kind: "room"; pass: ConsultPass };
@@ -127,7 +129,9 @@ export default function ConsultScreen() {
   // A doctor joins the same room as the patient, from the Today tab.
   const isDoctor = user?.role === "DOCTOR";
   const homePath = isDoctor ? "/today" : "/appointments";
-  const [stage, setStage] = useState<Stage>({ kind: "loading" });
+  // Nothing starts from a link alone: the call, the camera and the microphone
+  // wait for the person to tap Join consultation.
+  const [stage, setStage] = useState<Stage>({ kind: "prejoin" });
   const [who, setWho] = useState<Who>({
     name: isDoctor ? "Your patient" : "Your doctor",
     registrationNumber: null,
@@ -148,7 +152,39 @@ export default function ConsultScreen() {
     []
   );
   const denied = useCallback(() => setStage({ kind: "denied" }), []);
+  // A connected call that closed without Hang up. Only a call still on screen can be dropped.
+  const dropped = useCallback(
+    () => setStage((prev) => (prev.kind === "room" ? { kind: "dropped" } : prev)),
+    []
+  );
 
+  // Who the call is with, for the pre-join screen and the call itself: the doctor
+  // (with the registration number) or the patient. The call works without it.
+  useEffect(() => {
+    if (!token || !id) return;
+    let live = true;
+    Promise.all([api.appointments(token), api.doctors()])
+      .then(([visits, doctors]) => {
+        if (!live) return;
+        const visit = visits.find((v) => v.id === String(id));
+        if (visit && isDoctor) {
+          if (visit.patientName) setWho({ name: visit.patientName, registrationNumber: null });
+        } else {
+          const doctor = visit ? doctors.find((d) => d.id === visit.doctorId) : undefined;
+          if (doctor) {
+            setWho({ name: doctor.name, registrationNumber: doctor.registrationNumber ?? null });
+          }
+        }
+      })
+      .catch(() => {
+        // keep the plain defaults
+      });
+    return () => {
+      live = false;
+    };
+  }, [token, id, isDoctor]);
+
+  // Join: get the pass, then the camera and microphone, then the call.
   const start = useCallback(async () => {
     if (!token || !id) return;
     setStage({ kind: "loading" });
@@ -161,31 +197,12 @@ export default function ConsultScreen() {
     }
     passRef.current = pass;
 
-    // The other person's name (the doctor, with the registration number, or the patient) is for the
-    // screen only: the call still starts without it.
-    try {
-      const [visits, doctors] = await Promise.all([api.appointments(token), api.doctors()]);
-      const visit = visits.find((v) => v.id === String(id));
-      if (visit && isDoctor) {
-        if (visit.patientName) setWho({ name: visit.patientName, registrationNumber: null });
-      } else {
-        const doctor = visit ? doctors.find((d) => d.id === visit.doctorId) : undefined;
-        if (doctor) setWho({ name: doctor.name, registrationNumber: doctor.registrationNumber ?? null });
-      }
-    } catch {
-      // keep the plain defaults
-    }
-
     if (await askMediaPermission()) {
       setStage({ kind: "room", pass });
     } else {
       setStage({ kind: "denied" });
     }
   }, [token, id, isDoctor]);
-
-  useEffect(() => {
-    start();
-  }, [start]);
 
   // Back from the phone's settings with the permissions switched on: carry on to the call.
   useEffect(() => {
@@ -241,10 +258,58 @@ export default function ConsultScreen() {
           doctorName={who.name}
           registrationNumber={who.registrationNumber}
           onLeave={leave}
+          onDropped={dropped}
           onFailed={failed}
           onPermissionDenied={denied}
         />
       </>
+    );
+  }
+
+  if (stage.kind === "prejoin") {
+    return (
+      <Centered>
+        <Stack.Screen options={{ title: "Online consultation" }} />
+        <Ionicons name="videocam-outline" size={44} color={colors.navy} />
+        <Text style={styles.kicker}>Online consultation</Text>
+        <Text style={styles.title}>{who.name}</Text>
+        {who.registrationNumber ? (
+          <Text style={styles.message}>Registration no. {who.registrationNumber}</Text>
+        ) : null}
+        <Text style={styles.message}>
+          Your camera and microphone start when you join. Tap the button when you are ready.
+        </Text>
+        <Pressable style={styles.btn} onPress={start} accessibilityRole="button">
+          <Text style={styles.btnText}>Join consultation</Text>
+        </Pressable>
+        <Pressable style={styles.linkBtn} onPress={leave}>
+          <Text style={styles.linkText}>{isDoctor ? "Back to today" : "Back to appointments"}</Text>
+        </Pressable>
+      </Centered>
+    );
+  }
+
+  if (stage.kind === "dropped") {
+    // Rejoining asks for a fresh pass; the server refuses it once the window has closed.
+    const open = passRef.current ? Date.parse(passRef.current.expiresAt) > Date.now() : false;
+    return (
+      <Centered>
+        <Ionicons name="cloud-offline-outline" size={44} color={colors.navy} />
+        <Text style={styles.title}>The call was disconnected</Text>
+        <Text style={styles.message}>
+          {open
+            ? "The connection was lost. You can rejoin the consultation."
+            : "The consultation window has closed."}
+        </Text>
+        {open ? (
+          <Pressable style={styles.btn} onPress={start} accessibilityRole="button">
+            <Text style={styles.btnText}>Rejoin</Text>
+          </Pressable>
+        ) : null}
+        <Pressable style={open ? styles.linkBtn : styles.btn} onPress={leave}>
+          <Text style={open ? styles.linkText : styles.btnText}>Back</Text>
+        </Pressable>
+      </Centered>
     );
   }
 
@@ -332,6 +397,7 @@ const styles = StyleSheet.create({
     padding: 28,
     gap: 12,
   },
+  kicker: { color: colors.teal, fontWeight: "800", textTransform: "uppercase", fontSize: 12, letterSpacing: 1 },
   title: { fontSize: 20, fontWeight: "800", color: colors.navy, textAlign: "center" },
   message: { color: colors.body, textAlign: "center", lineHeight: 21 },
   btn: {

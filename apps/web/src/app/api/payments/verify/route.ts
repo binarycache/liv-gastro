@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
-import { createHmac } from "crypto";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { createHmac, timingSafeEqual } from "crypto";
+import { getRequestUser } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
+/** The statuses a visit can still be paid for; anything else is final. */
+const LIVE_STATUSES = ["pending", "confirmed"];
+
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
+  const user = await getRequestUser(req);
+  if (!user) {
     return NextResponse.json({ error: "Login required." }, { status: 401 });
   }
 
@@ -46,7 +48,9 @@ export async function POST(req: Request) {
     .update(`${razorpay_order_id}|${razorpay_payment_id}`)
     .digest("hex");
 
-  if (expected !== razorpay_signature) {
+  const given = Buffer.from(razorpay_signature, "utf8");
+  const wanted = Buffer.from(expected, "utf8");
+  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
     return NextResponse.json({ error: "Invalid payment signature." }, { status: 400 });
   }
 
@@ -54,16 +58,43 @@ export async function POST(req: Request) {
   if (!appt) {
     return NextResponse.json({ error: "Appointment not found." }, { status: 404 });
   }
-  if (appt.razorpayOrderId && appt.razorpayOrderId !== razorpay_order_id) {
+  // Only the visit's own patient may confirm it, and only for the order
+  // that was made for this visit: a validly signed pair from another visit
+  // proves nothing here.
+  if (!appt.patientUserId || appt.patientUserId !== user.id) {
+    return NextResponse.json(
+      { error: "You cannot pay for this appointment." },
+      { status: 403 }
+    );
+  }
+  if (!appt.razorpayOrderId || appt.razorpayOrderId !== razorpay_order_id) {
     return NextResponse.json({ error: "Order mismatch." }, { status: 400 });
   }
 
-  // A payment confirms a visit only while it is still pending: the status is
-  // part of the conditional update, so a cancel that lands first wins and the
-  // visit never comes back. The payment itself is always recorded, so a late
+  // The same verified payment arriving again (the app retries) is a success.
+  if (
+    appt.paymentStatus === "paid" &&
+    appt.razorpayPaymentId === razorpay_payment_id &&
+    LIVE_STATUSES.includes(appt.status)
+  ) {
+    return NextResponse.json({
+      success: true,
+      appointmentId,
+      status: appt.status,
+      paymentStatus: "paid",
+    });
+  }
+
+  // A payment confirms a visit only while it is still open (pending, or
+  // confirmed by the clinic and unpaid): the status is part of the conditional
+  // update, so a cancel that lands first wins and the visit never comes back. The payment itself is always recorded, so a late
   // payment for a cancelled visit can still be refunded.
   const confirmed = await prisma.appointment.updateMany({
-    where: { id: appointmentId, status: "pending" },
+    where: {
+      id: appointmentId,
+      razorpayOrderId: razorpay_order_id,
+      status: { in: LIVE_STATUSES },
+    },
     data: {
       status: "confirmed",
       paymentStatus: "paid",
@@ -74,7 +105,7 @@ export async function POST(req: Request) {
 
   if (confirmed.count === 0) {
     await prisma.appointment.updateMany({
-      where: { id: appointmentId },
+      where: { id: appointmentId, razorpayOrderId: razorpay_order_id },
       data: {
         paymentStatus: "paid",
         razorpayPaymentId: razorpay_payment_id,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { store } from "@/lib/store";
 import { getRequestUser } from "@/lib/mobile-auth";
+import { PHONE_ERROR, normalizePhone } from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +30,13 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => ({}));
   const planId = typeof body?.planId === "string" ? body.planId : "";
-  const patientPhone =
-    typeof body?.patientPhone === "string" ? body.patientPhone : "";
+  const patientPhone = normalizePhone(body?.patientPhone);
 
   if (!planId) {
     return NextResponse.json({ error: "planId is required." }, { status: 400 });
+  }
+  if (patientPhone === null) {
+    return NextResponse.json({ error: PHONE_ERROR }, { status: 400 });
   }
 
   const plan = await store.getPlan(planId);

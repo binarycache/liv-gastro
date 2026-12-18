@@ -22,6 +22,8 @@ export interface DepartmentDto {
   tagline: string;
   conditions: string[];
   sortOrder: number;
+  /** True when online consultations are set up on the server. */
+  videoEnabled?: boolean;
   doctors: DoctorDto[];
 }
 

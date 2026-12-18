@@ -16,7 +16,7 @@ import { useAuth } from "../../src/lib/auth";
 const MIN_PASSWORD = 8;
 
 export default function ProfileScreen() {
-  const { token, user, logout } = useAuth();
+  const { token, user, logout, replaceToken } = useAuth();
   const [me, setMe] = useState<Me | null>(null);
   const [sections, setSections] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -68,7 +68,9 @@ export default function ProfileScreen() {
     setSaving(true);
     setPasswordError("");
     try {
-      await api.changePassword(token, current, next);
+      const changed = await api.changePassword(token, current, next);
+      // The server ended every older sign-in; keep this one with the fresh token.
+      if (changed.token) await replaceToken(changed.token);
       setCurrent("");
       setNext("");
       setAgain("");

@@ -74,7 +74,8 @@ export default function ScheduleScreen() {
     setLoading(true);
     setError("");
     try {
-      setSlots(await api.doctorSlots(doctorId));
+      // A time the doctor removed stays on the server for the visits that name it; it is not shown.
+      setSlots((await api.doctorSlots(doctorId)).filter((s) => !s.closed));
       setLoaded(true);
     } catch (e) {
       setError(errorText(e, "Could not load your schedule."));

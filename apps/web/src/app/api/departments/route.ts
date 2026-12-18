@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { readVideoSettings } from "@/lib/video-consult";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,9 @@ const PUBLIC_DOCTOR = {
 
 /**
  * The clinic's sections, in tab order, each with its doctors. No login needed:
- * this is the same public information the website shows.
+ * this is the same public information the website shows. Every section also
+ * says whether video consults are set up (videoEnabled), so the app can tell
+ * a patient before they book one; the settings themselves are never returned.
  */
 export async function GET() {
   const departments = await prisma.department.findMany({
@@ -33,6 +36,8 @@ export async function GET() {
     },
   });
 
+  const videoEnabled = readVideoSettings() !== null;
+
   return NextResponse.json(
     departments.map((d) => ({
       id: d.id,
@@ -41,6 +46,7 @@ export async function GET() {
       tagline: d.tagline,
       conditions: d.conditions,
       sortOrder: d.sortOrder,
+      videoEnabled,
       doctors: d.doctors.map((link) => link.doctor),
     }))
   );

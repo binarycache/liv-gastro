@@ -227,7 +227,8 @@ describe("POST /api/auth/password: any signed-in user changes their own password
 
     expect(res.status).toBe(200);
     const after = (await userRow(DR_SHIVAM.id))!;
-    expect({ ...after, passwordHash: "x" }).toEqual({ ...before, passwordHash: "x" });
+    // The token version rises with the password, to end the older mobile tokens.
+    expect({ ...after, passwordHash: "x", tokenVersion: 0 }).toEqual({ ...before, passwordHash: "x", tokenVersion: 0 });
     expect(after).toMatchObject({ role: "DOCTOR", doctorId: SHIVAM.id });
     expect(await bcrypt.compare("doctor-new-pass-2", after.passwordHash)).toBe(true);
   });
@@ -304,7 +305,7 @@ describe("POST /api/auth/password: any signed-in user changes their own password
     expect(res.status).toBe(200);
     expect(await userRow(OTHER_PATIENT.id)).toEqual(otherBefore);
     const mine = (await userRow(PATIENT.id))!;
-    expect({ ...mine, passwordHash: "x" }).toEqual({ ...mineBefore, passwordHash: "x" });
+    expect({ ...mine, passwordHash: "x", tokenVersion: 0 }).toEqual({ ...mineBefore, passwordHash: "x", tokenVersion: 0 });
     expect(await bcrypt.compare("patient-new-pass-2", mine.passwordHash)).toBe(true);
   });
 

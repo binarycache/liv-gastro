@@ -4,6 +4,12 @@ import { store, type ActionResult } from "@/lib/store";
 import { getRequestUser, type MobileUser } from "@/lib/mobile-auth";
 import { isPast, minutesUntil } from "@/lib/slot-time";
 import { withVideoOpensAt } from "@/lib/video-consult";
+import {
+  PHONE_ERROR,
+  REASON_ERROR,
+  normalizePhone,
+  normalizeReason,
+} from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
@@ -89,14 +95,21 @@ export async function POST(req: Request) {
   // A booking without a mode is a clinic visit, as the website sends today.
   const mode = body?.mode === undefined || body?.mode === null ? "clinic" : body.mode;
   const consent = body?.consent === true;
-  const patientPhone = typeof body?.patientPhone === "string" ? body.patientPhone : "";
-  const reason = typeof body?.reason === "string" ? body.reason : "";
+  const patientPhone = normalizePhone(body?.patientPhone);
+  const reason = normalizeReason(body?.reason);
 
   if (!doctorId || !slotId) {
     return NextResponse.json(
       { error: "doctorId and slotId are required." },
       { status: 400 }
     );
+  }
+
+  if (patientPhone === null) {
+    return NextResponse.json({ error: PHONE_ERROR }, { status: 400 });
+  }
+  if (reason === null) {
+    return NextResponse.json({ error: REASON_ERROR }, { status: 400 });
   }
 
   if (typeof mode !== "string" || !MODES.includes(mode)) {
@@ -107,7 +120,7 @@ export async function POST(req: Request) {
   }
 
   const slot = await store.getSlot(slotId);
-  if (!slot) {
+  if (!slot || slot.closed) {
     return NextResponse.json({ error: "Slot not found." }, { status: 404 });
   }
   if (slot.doctorId !== doctorId) {
@@ -266,7 +279,7 @@ export async function PATCH(req: Request) {
       );
     }
     const target = await store.getSlot(slotId);
-    if (!target) {
+    if (!target || target.closed) {
       return NextResponse.json({ error: "Slot not found." }, { status: 404 });
     }
     if (target.doctorId !== appointment.doctorId) {
