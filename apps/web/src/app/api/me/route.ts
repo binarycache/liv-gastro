@@ -38,6 +38,8 @@ export async function GET(req: Request) {
     email: row.email,
     role: row.role,
     doctorId: row.doctorId ?? null,
+    // The phone the clinic has for this person, so the app can prefill it.
+    phone: row.phone ?? null,
     doctor,
   });
 }

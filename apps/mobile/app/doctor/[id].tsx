@@ -6,64 +6,55 @@ import {
   ScrollView,
   Pressable,
   ActivityIndicator,
-  TextInput,
-  Alert,
   Image,
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
-import { api, colors, Doctor, Slot, formatInr } from "../../src/lib/api";
-import { useAuth } from "../../src/lib/auth";
+import { api, colors, Department, Doctor, errorText, formatInr } from "../../src/lib/api";
 import { doctorImageSource } from "../../src/lib/doctor-images";
 
+/**
+ * The doctor's page: who they are, what they charge and which sections they
+ * work in. Booking itself happens in the booking flow, which this screen opens
+ * with the doctor (and the section, when there is only one) already chosen.
+ */
 export default function DoctorDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { token } = useAuth();
   const [doctor, setDoctor] = useState<Doctor | null>(null);
-  const [slots, setSlots] = useState<Slot[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [phone, setPhone] = useState("");
-  const [reason, setReason] = useState("");
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
-  const [booking, setBooking] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([api.doctor(id), api.slots(id)])
-      .then(([d, s]) => {
+    let live = true;
+    Promise.all([api.doctor(id), api.departments()])
+      .then(([d, sections]) => {
+        if (!live) return;
         setDoctor(d);
-        setSlots(s);
+        setDepartments(sections.filter((s) => s.doctors.some((doc) => doc.id === d.id)));
       })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        if (live) setError(errorText(e, "Could not load this doctor."));
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
   }, [id]);
 
-  async function book() {
-    if (!token) {
-      router.push("/login");
-      return;
-    }
-    if (!selected || !id) {
-      Alert.alert("Pick a slot", "Choose an open time first.");
-      return;
-    }
-    setBooking(true);
-    setError("");
-    try {
-      await api.book(token, {
-        doctorId: id,
-        slotId: selected,
-        patientPhone: phone,
-        reason,
-      });
-      Alert.alert("Booked", "Your appointment is confirmed.", [
-        { text: "OK", onPress: () => router.replace("/appointments") },
-      ]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Booking failed");
-    } finally {
-      setBooking(false);
-    }
+  function openBooking(mode: "clinic" | "video") {
+    if (!id) return;
+    const section = departments[0]?.id;
+    const query = [
+      section ? `department=${encodeURIComponent(section)}` : "",
+      `doctor=${encodeURIComponent(id)}`,
+      `mode=${mode}`,
+    ]
+      .filter(Boolean)
+      .join("&");
+    router.push(`/book?${query}`);
   }
 
   if (loading) {
@@ -91,51 +82,33 @@ export default function DoctorDetailScreen() {
       <Text style={styles.specialty}>{doctor.specialty}</Text>
       <Text style={styles.bio}>{doctor.bio}</Text>
       <Text style={styles.fee}>{formatInr(doctor.fee)} / visit</Text>
+      {doctor.registrationNumber ? (
+        <Text style={styles.registration}>Reg. no. {doctor.registrationNumber}</Text>
+      ) : null}
 
-      <Text style={styles.section}>Open slots</Text>
-      {slots.length === 0 ? (
-        <Text style={styles.muted}>No open slots right now. Check back soon.</Text>
-      ) : (
-        <View style={styles.slotWrap}>
-          {slots.map((s) => {
-            const active = selected === s.id;
-            return (
-              <Pressable
-                key={s.id}
-                onPress={() => setSelected(s.id)}
-                style={[styles.slot, active && styles.slotActive]}
-              >
-                <Text style={[styles.slotText, active && styles.slotTextActive]}>
-                  {s.date} · {s.time}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      {departments.length > 0 ? (
+        <>
+          <Text style={styles.section}>Works in</Text>
+          <View style={styles.chipWrap}>
+            {departments.map((d) => (
+              <View key={d.id} style={styles.chip}>
+                <Text style={styles.chipText}>{d.name}</Text>
+              </View>
+            ))}
+          </View>
+        </>
+      ) : null}
 
-      <Text style={styles.section}>Your details</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Phone (optional)"
-        placeholderTextColor="#94a3b8"
-        value={phone}
-        onChangeText={setPhone}
-        keyboardType="phone-pad"
-      />
-      <TextInput
-        style={[styles.input, styles.area]}
-        placeholder="Reason for visit"
-        placeholderTextColor="#94a3b8"
-        value={reason}
-        onChangeText={setReason}
-        multiline
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable style={styles.btn} onPress={book} disabled={booking}>
-        <Text style={styles.btnText}>
-          {booking ? "Booking…" : token ? "Confirm booking" : "Sign in to book"}
-        </Text>
+      <Text style={styles.section}>Book</Text>
+      <Text style={styles.muted}>
+        Pick a day and a free time in the next step. A clinic visit is at the
+        clinic in Lucknow; an online consultation is on your phone.
+      </Text>
+      <Pressable style={styles.primaryBtn} onPress={() => openBooking("clinic")}>
+        <Text style={styles.primaryBtnText}>Book clinic visit</Text>
+      </Pressable>
+      <Pressable style={styles.secondaryBtn} onPress={() => openBooking("video")}>
+        <Text style={styles.secondaryBtnText}>Book online consultation</Text>
       </Pressable>
     </ScrollView>
   );
@@ -143,7 +116,7 @@ export default function DoctorDetailScreen() {
 
 const styles = StyleSheet.create({
   page: { padding: 20, paddingBottom: 40 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   photo: {
     width: "100%",
     height: 220,
@@ -155,6 +128,7 @@ const styles = StyleSheet.create({
   specialty: { marginTop: 4, color: colors.teal, fontWeight: "700" },
   bio: { marginTop: 12, color: colors.body, lineHeight: 22 },
   fee: { marginTop: 14, fontSize: 24, fontWeight: "800", color: colors.navy },
+  registration: { marginTop: 6, color: colors.body, fontSize: 12 },
   section: {
     marginTop: 22,
     marginBottom: 10,
@@ -162,37 +136,34 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.navy,
   },
-  muted: { color: colors.body },
-  slotWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  slot: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
     backgroundColor: "#fff",
-    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 7,
   },
-  slotActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  slotText: { color: colors.navy, fontWeight: "600", fontSize: 13 },
-  slotTextActive: { color: "#fff" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 10,
-    color: colors.navy,
-  },
-  area: { minHeight: 88, textAlignVertical: "top" },
-  btn: {
-    marginTop: 8,
+  chipText: { color: colors.navy, fontSize: 13, fontWeight: "600" },
+  muted: { color: colors.body, lineHeight: 21 },
+  primaryBtn: {
+    marginTop: 16,
     backgroundColor: colors.teal,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
   },
-  btnText: { color: "#fff", fontWeight: "800" },
-  error: { color: "#b91c1c", marginBottom: 8 },
+  primaryBtnText: { color: "#fff", fontWeight: "800" },
+  secondaryBtn: {
+    marginTop: 10,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: colors.navy,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  secondaryBtnText: { color: colors.navy, fontWeight: "800" },
+  error: { color: "#b91c1c", textAlign: "center" },
 });

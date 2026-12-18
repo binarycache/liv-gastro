@@ -56,33 +56,84 @@ export type Appointment = {
   slotId: string;
   patientName: string;
   patientEmail: string;
+  patientPhone?: string;
   reason: string;
   status: string;
   /** clinic or video. */
   mode?: string;
   departmentId?: string | null;
+  /** When the patient agreed to a video consult, else null. */
+  consentAt?: string | null;
   /** The slot's date and time, nested by GET /api/appointments. */
   slot?: { date: string; time: string } | null;
   /** When Join becomes active for a video visit (ISO string), else null. */
   videoOpensAt?: string | null;
 };
 
+/** The signed-in user as GET /api/me answers, with the phone when the clinic has it. */
+export type Me = MobileUser & { phone?: string | null };
+
+/** What the booking flow sends to POST /api/appointments. */
+export type BookingRequest = {
+  doctorId: string;
+  slotId: string;
+  departmentId?: string | null;
+  mode: "clinic" | "video";
+  consent?: boolean;
+  reason?: string;
+  patientPhone?: string;
+};
+
+/**
+ * A failed API call, with the HTTP status so a screen can tell a taken slot
+ * (409) from a plain refusal. The message is the server's own words.
+ */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** True when the call failed because the slot was taken meanwhile. */
+export function isConflict(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409;
+}
+
+/** The server's message in plain words, or a fallback for a network failure. */
+export function errorText(e: unknown, fallback = "Something went wrong. Please try again."): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof Error && e.message) return e.message;
+  return fallback;
+}
+
 async function request<T>(
   path: string,
   options: RequestInit & { token?: string | null } = {}
 ): Promise<T> {
   const { token, headers, ...rest } = options;
-  const res = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...rest,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+    });
+  } catch {
+    throw new ApiError("Could not reach the clinic. Check your connection and try again.", 0);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new ApiError(
+      (data as { error?: string }).error || `Request failed (${res.status})`,
+      res.status
+    );
   }
   return data as T;
 }
@@ -113,14 +164,24 @@ export const api = {
   },
   appointments: (token: string) =>
     request<Appointment[]>("/api/appointments", { token }),
-  book: (
-    token: string,
-    body: { doctorId: string; slotId: string; patientPhone?: string; reason?: string }
-  ) =>
-    request("/api/appointments", {
+  me: (token: string) => request<Me>("/api/me", { token }),
+  book: (token: string, body: BookingRequest) =>
+    request<Appointment>("/api/appointments", {
       method: "POST",
       token,
       body: JSON.stringify(body),
+    }),
+  cancelAppointment: (token: string, id: string) =>
+    request<Appointment>("/api/appointments", {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ id, action: "cancel" }),
+    }),
+  rescheduleAppointment: (token: string, id: string, slotId: string) =>
+    request<Appointment>("/api/appointments", {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ id, action: "reschedule", slotId }),
     }),
   version: () =>
     request<{

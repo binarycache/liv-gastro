@@ -7,12 +7,13 @@ import {
   Pressable,
   ActivityIndicator,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../src/lib/auth";
-import { colors } from "../src/lib/api";
+import { colors, errorText } from "../src/lib/api";
 
 export default function LoginScreen() {
   const { login } = useAuth();
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,9 +24,15 @@ export default function LoginScreen() {
     setError("");
     try {
       await login(email.trim(), password);
-      router.replace("/appointments");
+      // A screen that sent the patient here (the booking flow) keeps its
+      // choices underneath: closing the modal returns to them.
+      if (next === "back" && router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace("/appointments");
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Login failed");
+      setError(errorText(e, "Login failed"));
     } finally {
       setBusy(false);
     }
@@ -60,7 +67,7 @@ export default function LoginScreen() {
           <Text style={styles.btnText}>Sign in</Text>
         )}
       </Pressable>
-      <Pressable onPress={() => router.push("/register")}>
+      <Pressable onPress={() => router.push(next === "back" ? "/register?next=back" : "/register")}>
         <Text style={styles.link}>New patient? Create an account</Text>
       </Pressable>
     </View>

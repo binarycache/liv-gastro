@@ -8,12 +8,13 @@ import {
   ActivityIndicator,
   ScrollView,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../src/lib/auth";
-import { colors } from "../src/lib/api";
+import { colors, errorText } from "../src/lib/api";
 
 export default function RegisterScreen() {
   const { register } = useAuth();
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -31,9 +32,15 @@ export default function RegisterScreen() {
         phone: phone.trim() || undefined,
         password,
       });
-      router.replace("/appointments");
+      if (next === "back" && router.canGoBack()) {
+        // Sign-in and sign-up are stacked modals above the booking screen:
+        // close both to land back on the choices the patient made.
+        router.dismiss(2);
+      } else {
+        router.replace("/appointments");
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Sign up failed");
+      setError(errorText(e, "Sign up failed"));
     } finally {
       setBusy(false);
     }

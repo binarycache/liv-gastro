@@ -72,6 +72,26 @@
       "surface": [
         "mobile"
       ]
+    },
+    {
+      "id": "s2.c5",
+      "title": "Both booking choices visible at once; online consultation wording",
+      "kind": "behavior",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/src/components/**",
+        "apps/mobile/app/**"
+      ],
+      "seam": "The section screens and booking screen on the emulator",
+      "risk": "R1",
+      "checks": [
+        "verify"
+      ],
+      "checksWhy": "Copy and layout only on screens built in s2.c2 and s2.c3; someone opens each section on the emulator and sees both buttons without scrolling",
+      "surface": [
+        "mobile"
+      ]
     }
   ]
 }
