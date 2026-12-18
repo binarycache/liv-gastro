@@ -80,7 +80,13 @@ export type ConsultPass = {
 };
 
 /** The signed-in user as GET /api/me answers, with the phone when the clinic has it. */
-export type Me = MobileUser & { phone?: string | null };
+export type Me = MobileUser & { phone?: string | null; doctor?: Doctor | null };
+
+/** What a doctor can do to a visit of their own (PATCH /api/appointments). */
+export type DoctorAction = "cancel" | "complete" | "no-show";
+
+/** One slot to create (POST /api/schedules items). */
+export type NewSlot = { doctorId: string; date: string; time: string };
 
 /** What the booking flow sends to POST /api/appointments. */
 export type BookingRequest = {
@@ -200,6 +206,33 @@ export const api = {
       method: "PATCH",
       token,
       body: JSON.stringify({ id, action: "reschedule", slotId }),
+    }),
+  /** Close or cancel a visit of the signed-in doctor. */
+  doctorAction: (token: string, id: string, action: DoctorAction) =>
+    request<Appointment>("/api/appointments", {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ id, action }),
+    }),
+  /** Every slot of a doctor, free and booked, past and future. */
+  doctorSlots: (doctorId: string) =>
+    request<Slot[]>(`/api/schedules?doctorId=${encodeURIComponent(doctorId)}`),
+  addSlots: (token: string, items: NewSlot[]) =>
+    request<{ created: number }>("/api/schedules", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ items }),
+    }),
+  deleteSlot: (token: string, id: string) =>
+    request<{ success: boolean }>(`/api/schedules?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      token,
+    }),
+  changePassword: (token: string, currentPassword: string, newPassword: string) =>
+    request<{ success: boolean }>("/api/auth/password", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ currentPassword, newPassword }),
     }),
   consultToken: (token: string, appointmentId: string) =>
     request<ConsultPass>("/api/consult/token", {

@@ -24,51 +24,21 @@ import {
 } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth";
 import { SlotPicker } from "../../src/components/SlotPicker";
+import { ClinicSummary } from "../../src/components/ClinicSummary";
 import {
   formatClinicTime,
   formatDayLabel,
   formatLongDate,
   formatTimeLabel,
   isSlotPast,
-  slotStartMs,
-  videoEndsMs,
 } from "../../src/lib/slot-format";
-
-/** The statuses a visit can still be changed from. */
-const LIVE = ["pending", "confirmed"];
-
-/** "Pending", "Confirmed", "Cancelled", "Completed", "No show". */
-function statusLabel(status: string): string {
-  if (status === "no-show") return "No show";
-  if (!status) return "Pending";
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
+import { LIVE, isCurrent, joinState, statusLabel } from "../../src/lib/visits";
 
 /** A live visit whose time has not passed yet: it can still be moved or cancelled. */
 function isUpcoming(a: Appointment): boolean {
   if (!LIVE.includes(a.status)) return false;
   if (!a.slot) return true;
   return !isSlotPast(a.slot.date, a.slot.time);
-}
-
-/**
- * A live visit that still belongs under Upcoming. An online consultation stays
- * there until its room closes, because the patient can join after it starts.
- */
-function isCurrent(a: Appointment, now: number): boolean {
-  if (!LIVE.includes(a.status)) return false;
-  if (!a.slot) return true;
-  if (a.mode === "video") return now <= videoEndsMs(a.slot.date, a.slot.time);
-  return !isSlotPast(a.slot.date, a.slot.time, now);
-}
-
-/** Where the Join consultation button stands for a visit right now. */
-function joinState(a: Appointment, now: number): "early" | "open" | "ended" {
-  if (!a.slot) return "early";
-  if (now > videoEndsMs(a.slot.date, a.slot.time)) return "ended";
-  const opensAt = a.videoOpensAt ? Date.parse(a.videoOpensAt) : slotStartMs(a.slot.date, a.slot.time);
-  if (Number.isNaN(opensAt) || now < opensAt) return "early";
-  return "open";
 }
 
 /** Upcoming first (soonest first), then past (most recent first). */
@@ -152,6 +122,8 @@ export default function AppointmentsScreen() {
   }, []);
 
   const { upcoming, past } = useMemo(() => split(items, now), [items, now]);
+  // The admin has no visits of their own: the Clinic summary replaces the list.
+  const isAdmin = user?.role === "ADMIN";
 
   async function cancel(a: Appointment) {
     if (!token) return;
@@ -329,7 +301,9 @@ export default function AppointmentsScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {loading && items.length === 0 && <ActivityIndicator color={colors.teal} />}
 
-        {items.length === 0 && !loading ? (
+        {isAdmin ? <ClinicSummary items={items} now={now} /> : null}
+
+        {!isAdmin && items.length === 0 && !loading ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No appointments yet</Text>
             <Pressable style={styles.btn} onPress={() => router.push("/doctors")}>
@@ -338,14 +312,14 @@ export default function AppointmentsScreen() {
           </View>
         ) : null}
 
-        {upcoming.length > 0 ? (
+        {!isAdmin && upcoming.length > 0 ? (
           <>
             <Text style={styles.groupTitle}>Upcoming</Text>
             {upcoming.map(renderCard)}
           </>
         ) : null}
 
-        {past.length > 0 ? (
+        {!isAdmin && past.length > 0 ? (
           <>
             <Text style={styles.groupTitle}>Past</Text>
             {past.map(renderCard)}

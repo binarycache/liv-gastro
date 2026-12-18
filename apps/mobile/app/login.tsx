@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -9,28 +9,37 @@ import {
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../src/lib/auth";
-import { colors, errorText } from "../src/lib/api";
+import { MobileUser, colors, errorText } from "../src/lib/api";
 
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, user } = useAuth();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [signedIn, setSignedIn] = useState<MobileUser | null>(null);
+
+  // Leave once the app has taken the new sign-in: the screens a person may open
+  // depend on the role, and a doctor's tabs only exist after the sign-in is stored.
+  useEffect(() => {
+    if (!signedIn || user?.id !== signedIn.id) return;
+    if (signedIn.role === "DOCTOR") {
+      router.replace("/today");
+    } else if (next === "back" && router.canGoBack()) {
+      // A screen that sent the patient here (the booking flow) keeps its
+      // choices underneath: closing the modal returns to them.
+      router.back();
+    } else {
+      router.replace("/appointments");
+    }
+  }, [signedIn, user, next]);
 
   async function submit() {
     setBusy(true);
     setError("");
     try {
-      await login(email.trim(), password);
-      // A screen that sent the patient here (the booking flow) keeps its
-      // choices underneath: closing the modal returns to them.
-      if (next === "back" && router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace("/appointments");
-      }
+      setSignedIn(await login(email.trim(), password));
     } catch (e) {
       setError(errorText(e, "Login failed"));
     } finally {
@@ -41,7 +50,7 @@ export default function LoginScreen() {
   return (
     <View style={styles.page}>
       <Text style={styles.title}>Welcome back</Text>
-      <Text style={styles.lead}>Sign in to book visits and manage appointments.</Text>
+      <Text style={styles.lead}>Patients and doctors sign in here.</Text>
       <TextInput
         style={styles.input}
         autoCapitalize="none"

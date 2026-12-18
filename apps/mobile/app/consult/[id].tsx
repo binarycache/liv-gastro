@@ -25,7 +25,10 @@ type Stage =
 type Who = { name: string; registrationNumber: string | null };
 
 /** The API's refusal, in the words a patient should read. */
-function problemFor(e: unknown): { title: string; message: string; retry: boolean } {
+function problemFor(
+  e: unknown,
+  doctor: boolean
+): { title: string; message: string; retry: boolean } {
   if (e instanceof ApiError) {
     switch (e.code) {
       case "TOO_EARLY": {
@@ -41,7 +44,9 @@ function problemFor(e: unknown): { title: string; message: string; retry: boolea
       case "ENDED":
         return {
           title: "Consultation ended",
-          message: "This consultation has ended. If you still need the doctor, book a new visit.",
+          message: doctor
+            ? "This consultation has ended."
+            : "This consultation has ended. If you still need the doctor, book a new visit.",
           retry: false,
         };
       case "NOT_ACTIVE":
@@ -53,7 +58,9 @@ function problemFor(e: unknown): { title: string; message: string; retry: boolea
       case "NOT_VIDEO":
         return {
           title: "Not an online consultation",
-          message: "This is a clinic visit. Please come to the clinic at the booked time.",
+          message: doctor
+            ? "This is a clinic visit, not an online consultation."
+            : "This is a clinic visit. Please come to the clinic at the booked time.",
           retry: false,
         };
       case "VIDEO_NOT_CONFIGURED":
@@ -116,9 +123,15 @@ async function askMediaPermission(): Promise<boolean> {
 
 export default function ConsultScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  // A doctor joins the same room as the patient, from the Today tab.
+  const isDoctor = user?.role === "DOCTOR";
+  const homePath = isDoctor ? "/today" : "/appointments";
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
-  const [who, setWho] = useState<Who>({ name: "Your doctor", registrationNumber: null });
+  const [who, setWho] = useState<Who>({
+    name: isDoctor ? "Your patient" : "Your doctor",
+    registrationNumber: null,
+  });
   const passRef = useRef<ConsultPass | null>(null);
   const leftRef = useRef(false);
 
@@ -126,8 +139,8 @@ export default function ConsultScreen() {
     if (leftRef.current) return;
     leftRef.current = true;
     if (router.canGoBack()) router.back();
-    else router.replace("/appointments");
-  }, []);
+    else router.replace(homePath);
+  }, [homePath]);
 
   const failed = useCallback(
     (message: string) =>
@@ -143,17 +156,22 @@ export default function ConsultScreen() {
     try {
       pass = await api.consultToken(token, String(id));
     } catch (e) {
-      setStage({ kind: "problem", ...problemFor(e) });
+      setStage({ kind: "problem", ...problemFor(e, isDoctor) });
       return;
     }
     passRef.current = pass;
 
-    // The doctor's name and registration number are for the screen only: the call still starts without them.
+    // The other person's name (the doctor, with the registration number, or the patient) is for the
+    // screen only: the call still starts without it.
     try {
       const [visits, doctors] = await Promise.all([api.appointments(token), api.doctors()]);
       const visit = visits.find((v) => v.id === String(id));
-      const doctor = visit ? doctors.find((d) => d.id === visit.doctorId) : undefined;
-      if (doctor) setWho({ name: doctor.name, registrationNumber: doctor.registrationNumber ?? null });
+      if (visit && isDoctor) {
+        if (visit.patientName) setWho({ name: visit.patientName, registrationNumber: null });
+      } else {
+        const doctor = visit ? doctors.find((d) => d.id === visit.doctorId) : undefined;
+        if (doctor) setWho({ name: doctor.name, registrationNumber: doctor.registrationNumber ?? null });
+      }
     } catch {
       // keep the plain defaults
     }
@@ -163,7 +181,7 @@ export default function ConsultScreen() {
     } else {
       setStage({ kind: "denied" });
     }
-  }, [token, id]);
+  }, [token, id, isDoctor]);
 
   useEffect(() => {
     start();
@@ -204,7 +222,12 @@ export default function ConsultScreen() {
       return (
         <Problem
           title="Could not start the consultation"
-          message="Video calls are not available on this phone. The clinic will call you."
+          message={
+            isDoctor
+              ? "Video calls are not available on this phone."
+              : "Video calls are not available on this phone. The clinic will call you."
+          }
+          backLabel={isDoctor ? "Back to today" : "Back to appointments"}
           onBack={leave}
         />
       );
@@ -231,7 +254,7 @@ export default function ConsultScreen() {
         <Ionicons name="videocam-off-outline" size={44} color={colors.navy} />
         <Text style={styles.title}>Camera and microphone needed</Text>
         <Text style={styles.message}>
-          LivGastro needs your camera and microphone so you and your doctor can see and hear each
+          LivGastro needs your camera and microphone so you and your {isDoctor ? "patient" : "doctor"} can see and hear each
           other. Allow them in your phone's settings, then come back here.
         </Text>
         <Pressable style={styles.btn} onPress={() => Linking.openSettings()}>
@@ -241,7 +264,7 @@ export default function ConsultScreen() {
           <Text style={styles.linkText}>Try again</Text>
         </Pressable>
         <Pressable style={styles.linkBtn} onPress={leave}>
-          <Text style={styles.linkText}>Back to appointments</Text>
+          <Text style={styles.linkText}>{isDoctor ? "Back to today" : "Back to appointments"}</Text>
         </Pressable>
       </Centered>
     );
@@ -252,6 +275,7 @@ export default function ConsultScreen() {
       <Problem
         title={stage.title}
         message={stage.message}
+        backLabel={isDoctor ? "Back to today" : "Back to appointments"}
         onBack={leave}
         onRetry={stage.retry ? start : undefined}
       />
@@ -273,11 +297,13 @@ function Centered({ children }: { children: React.ReactNode }) {
 function Problem({
   title,
   message,
+  backLabel,
   onBack,
   onRetry,
 }: {
   title: string;
   message: string;
+  backLabel: string;
   onBack: () => void;
   onRetry?: () => void;
 }) {
@@ -292,7 +318,7 @@ function Problem({
         </Pressable>
       ) : null}
       <Pressable style={onRetry ? styles.linkBtn : styles.btn} onPress={onBack}>
-        <Text style={onRetry ? styles.linkText : styles.btnText}>Back to appointments</Text>
+        <Text style={onRetry ? styles.linkText : styles.btnText}>{backLabel}</Text>
       </Pressable>
     </Centered>
   );

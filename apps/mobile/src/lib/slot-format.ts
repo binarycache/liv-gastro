@@ -92,6 +92,36 @@ export function isSlotPast(date: string, time: string, now: number = Date.now())
   return start < now;
 }
 
+/** The clinic's calendar date ("YYYY-MM-DD") at an instant, whatever the phone's own time zone. */
+export function clinicDate(ms: number = Date.now()): string {
+  const shifted = new Date(ms + CLINIC_OFFSET_MINUTES * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+/** A date `days` days after (or before, when negative) another one, both "YYYY-MM-DD". */
+export function addDays(date: string, days: number): string {
+  const parts = parseSlotDate(date);
+  if (!parts) return date;
+  const moved = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days));
+  return moved.toISOString().slice(0, 10);
+}
+
+/** A doctor may close a visit (done or no-show) from this many minutes before it starts (the server's rule). */
+export const DOCTOR_CLOSE_MINUTES_BEFORE = 15;
+
+/** The instant a doctor may start closing a visit (done or no-show). */
+export function closeOpensMs(date: string, time: string): number {
+  return slotStartMs(date, time) - DOCTOR_CLOSE_MINUTES_BEFORE * 60 * 1000;
+}
+
+/** "Today, Fri 18 Dec", "Tomorrow, Sat 19 Dec" or "Mon 21 Dec". */
+export function formatDayHeading(date: string, today: string): string {
+  const label = formatDayLabel(date);
+  if (date === today) return `Today, ${label}`;
+  if (date === addDays(today, 1)) return `Tomorrow, ${label}`;
+  return label;
+}
+
 /** An ISO instant (UTC) as clinic wall clock time, for example "6:45 pm". */
 export function formatClinicTime(iso: string): string {
   const ms = Date.parse(iso);
