@@ -86,6 +86,41 @@ export function verifyMobileToken(token: string): MobileUser | null {
   return user;
 }
 
+/**
+ * A token version as a number. A credential from before versions existed
+ * carries none, which counts as version 0; anything that is not a number
+ * becomes NaN, which never equals a stored version.
+ */
+function asVersion(value: unknown): number {
+  if (value === undefined || value === null) return 0;
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim() !== "") return Number(value);
+  return Number.NaN;
+}
+
+/**
+ * The one place that decides who a request is, for the Bearer token and the
+ * web cookie alike. The credential proves who signed in and under which token
+ * version; the database says what that person may do now. A missing row or a
+ * version that differs from the row's (the password changed since sign-in)
+ * refuses the request, and role and doctor link come from the row.
+ */
+async function userForCredential(
+  id: string,
+  credentialVersion: unknown
+): Promise<MobileUser | null> {
+  const row = await store.getUserById(id);
+  if (!row) return null;
+  if (asVersion(row.tokenVersion) !== asVersion(credentialVersion)) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: row.role,
+    doctorId: row.doctorId ?? null,
+  };
+}
+
 /** Cookie session (web) or Bearer mobile token. */
 export async function getRequestUser(
   req?: NextRequest | Request
@@ -94,30 +129,12 @@ export async function getRequestUser(
     const header = req.headers.get("authorization") || "";
     const match = header.match(/^Bearer\s+(.+)$/i);
     if (match?.[1]) {
-      // The token proves who signed in; the database says what that person
-      // may do now. Role and doctor link come from the row; a deleted user or
-      // a token from before a password change is refused.
       const claims = readMobileToken(match[1].trim());
       if (!claims) return null;
-      const row = await store.getUserById(claims.id);
-      if (!row) return null;
-      if ((row.tokenVersion ?? 0) !== claims.tokenVersion) return null;
-      return {
-        id: row.id,
-        email: row.email,
-        name: row.name,
-        role: row.role,
-        doctorId: row.doctorId ?? null,
-      };
+      return userForCredential(claims.id, claims.tokenVersion);
     }
   }
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return null;
-  return {
-    id: session.user.id,
-    email: session.user.email ?? "",
-    name: session.user.name ?? "",
-    role: String(session.user.role ?? "PATIENT"),
-    doctorId: session.user.doctorId ?? null,
-  };
+  return userForCredential(session.user.id, session.user.tokenVersion);
 }

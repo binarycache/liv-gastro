@@ -1,0 +1,13 @@
+{
+  "schema": "mythyaverse.task-tree.review-inputs.v1",
+  "task": "store-submission",
+  "cp": "s1.c1",
+  "fingerprint": "91d2fa1a84a773511d5826ef8fb5c29abc72e10f830e80017306a738706b8082",
+  "base_sha": "d08069fa3445d21b8ed36da737f911b191493602",
+  "source": "base",
+  "review_md_blob": null,
+  "diff": "d08069fa3445d21b8ed36da737f911b191493602..f8051e56b413d19fc6dd3696267d997f214dce74",
+  "checked": 22,
+  "fired": [],
+  "written": "2026-12-18T16:29:00Z"
+}

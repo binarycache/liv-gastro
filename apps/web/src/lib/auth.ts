@@ -33,6 +33,7 @@ export const authOptions: NextAuthOptions = {
           name: user.name,
           role: user.role,
           doctorId: user.doctorId ?? null,
+          tokenVersion: user.tokenVersion ?? 0,
         };
       },
     }),
@@ -68,6 +69,7 @@ export const authOptions: NextAuthOptions = {
       user.id = existing.id;
       user.role = existing.role;
       user.doctorId = existing.doctorId ?? null;
+      user.tokenVersion = existing.tokenVersion ?? 0;
       return true;
     },
     async jwt({ token, user }) {
@@ -75,6 +77,9 @@ export const authOptions: NextAuthOptions = {
         token.id = user.id;
         token.role = user.role;
         token.doctorId = user.doctorId ?? null;
+        // The version the sign-in happened under; getRequestUser refuses the
+        // cookie once the row's version moves past it (a password change).
+        token.tokenVersion = user.tokenVersion ?? 0;
       }
 
       // Refresh role/doctor link from DB when we have an email (Google + credentials)
@@ -93,6 +98,7 @@ export const authOptions: NextAuthOptions = {
         session.user.id = token.id;
         session.user.role = token.role;
         session.user.doctorId = token.doctorId ?? null;
+        session.user.tokenVersion = token.tokenVersion;
       }
       return session;
     },

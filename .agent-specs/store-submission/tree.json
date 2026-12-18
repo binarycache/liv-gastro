@@ -1,0 +1,176 @@
+{
+  "schema": "mythyaverse.task-tree.v1",
+  "task": {
+    "id": "store-submission",
+    "title": "LivGastro on the Play Store and App Store: account deletion, privacy and terms, health reminder, store build settings and listing",
+    "release": "Vercel website and store-ready app settings, at the task join",
+    "reference": [
+      "apps/web/prisma/schema.prisma",
+      "apps/web/src/lib/mobile-auth.ts",
+      "apps/web/src/lib/auth.ts",
+      "apps/web/src/lib/store.ts",
+      "apps/web/src/app/api",
+      "apps/mobile/app",
+      "apps/mobile/app.json",
+      "apps/mobile/eas.json",
+      ".agent-specs/store-submission/state-machines.md",
+      "C:/Users/SE/.claude/skills/mobile-app-delivery/references/ADVISOR-FLOW.md",
+      "C:/Users/SE/.claude/skills/mobile-app-delivery/references/STORE-POLICY.md",
+      "C:/Users/SE/.claude/skills/mobile-app-delivery/references/DEPLOY.md",
+      "C:/Users/SE/.claude/skills/mobile-app-delivery/references/STORE-ONBOARDING.md",
+      "DESIGN.md"
+    ],
+    "guidelines": [
+      "apps/mobile/AGENTS.md",
+      "DESIGN.md"
+    ],
+    "criteria": [
+      {
+        "id": "T1",
+        "text": "A patient can delete their account from the app (Profile) and from a public web page; it signs them out on every device, cancels their upcoming visits and pending plan requests, and erases the account 30 days later unless they sign in again before then. Doctors and the admin cannot delete themselves."
+      },
+      {
+        "id": "T2",
+        "text": "Visit and plan records of an erased account stay 1 year after the visit or plan end, with no login attached, for the clinic, then are erased; bookings made without an account are never touched."
+      },
+      {
+        "id": "T3",
+        "text": "The website has privacy policy and terms pages that say what the app collects, that MythyaVerse runs it for the LivGastro clinic, how long data is kept and how to delete it; the app links to both, and the booking and video screens remind patients to consult a doctor before medical decisions."
+      },
+      {
+        "id": "T4",
+        "text": "The app is ready to build for the stores: phone-only iPhone, Android App Bundle, version and build numbers, store listing text and privacy answers for both stores, and reviewer notes with a test login created by a script."
+      },
+      {
+        "id": "T5",
+        "text": "Nothing that works today breaks: all existing tests pass and the website pages load."
+      }
+    ],
+    "checks": [],
+    "checksWhy": "The verify row and polish row cover the task; acceptance is the existing suite in G1 on every code row"
+  },
+  "policy": {
+    "mode": "auto"
+  },
+  "subtasks": [
+    {
+      "id": "s1",
+      "title": "Accounts: every sign-in follows the database, and account deletion in the backend",
+      "dependsOn": [],
+      "criteria": [
+        {
+          "id": "S1a",
+          "text": "An older web session stops working after a password change, deletion request or erasure, exactly like the mobile token",
+          "traces": [
+            "T1"
+          ]
+        },
+        {
+          "id": "S1b",
+          "text": "API tests through the route handlers pass for the deletion request, keeping the account by signing in, the purge after 30 days, the 1-year retention purge, guest bookings untouched, and doctors and admin refused",
+          "traces": [
+            "T1",
+            "T2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "Delete account, privacy, terms and the doctor reminder on the screens",
+      "dependsOn": [
+        "s1"
+      ],
+      "criteria": [
+        {
+          "id": "S2a",
+          "text": "On the emulator a patient deletes their account from Profile after confirming, is signed out, and sees the date it will be erased; the website /delete-account page does the same for a signed-in patient and explains the steps to anyone else",
+          "traces": [
+            "T1"
+          ]
+        },
+        {
+          "id": "S2b",
+          "text": "/privacy and /terms load on the website, the app links to both, and the booking and video screens show the reminder to consult a doctor",
+          "traces": [
+            "T3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "title": "Store build settings, listing text and reviewer login",
+      "dependsOn": [
+        "s1"
+      ],
+      "criteria": [
+        {
+          "id": "S3a",
+          "text": "npx expo config shows a phone-only iPhone app, bundle and package in.livgastro.app, version 1.0.0; eas.json has production profiles for an Android App Bundle and an iPhone build; .easignore keeps the upload to the mobile app",
+          "traces": [
+            "T4"
+          ]
+        },
+        {
+          "id": "S3b",
+          "text": "store/ holds the listing text, the Data safety and App Privacy answers, and reviewer notes for both stores; npm run db:review creates the reviewer patient login from variables set in the shell only",
+          "traces": [
+            "T4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "title": "Verify",
+      "dependsOn": [
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "criteria": [
+        {
+          "id": "S4a",
+          "text": "On the emulator against the local backend: a patient books a visit, deletes the account, the visit is cancelled and the slot is free again, signing in again within 30 days keeps the account; the website legal and delete pages load; existing journeys still pass",
+          "traces": [
+            "T1",
+            "T2",
+            "T3",
+            "T5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "title": "Visual polish",
+      "dependsOn": [
+        "s1",
+        "s2",
+        "s3",
+        "s4"
+      ],
+      "criteria": [
+        {
+          "id": "S5a",
+          "text": "The new screens and links match the app design, checked by a calibrated visual reviewer",
+          "traces": [
+            "T1",
+            "T3"
+          ]
+        }
+      ]
+    }
+  ],
+  "waivers": [],
+  "downgrades": [],
+  "learnedRules": [
+    "No em-dash characters in any file written for this task",
+    "Builders and reviewers for this task are Claude and Sarvam only (human, 2026-12-17: Cursor is out of quota); the reviewer is never the builder's model",
+    "Never run prisma db push, migrate or seed against the DATABASE_URL in apps/web/.env: it is the live Neon database; tests use mocks or a throwaway local database",
+    "Every background command on this Windows machine goes inside run-hidden.ps1; PowerShell first, not Git Bash",
+    "Never touch Bitwarden; never print or commit a key; Razorpay and video keys are added by the human later"
+  ],
+  "advisories": []
+}

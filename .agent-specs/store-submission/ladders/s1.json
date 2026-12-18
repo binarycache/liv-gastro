@@ -1,0 +1,53 @@
+{
+  "subtask": "s1",
+  "checkpoints": [
+    {
+      "id": "s1.c1",
+      "title": "An older web session stops working after a password change",
+      "kind": "behavior",
+      "bug": true,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "getRequestUser through any API route (GET /api/me) with a web session cookie, and POST /api/auth/password",
+      "risk": "R3",
+      "checks": [
+        "tests",
+        "G1",
+        "G3.security"
+      ],
+      "checksWhy": "Bug: the web cookie is never checked against the database, so a password change on the phone leaves the web signed in; a red test shows it, the fix turns it green; it is a sign-in decision, so one security review"
+    },
+    {
+      "id": "s1.c2",
+      "title": "Account deletion with a 30-day grace and 1-year visit records",
+      "kind": "behavior",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "POST /api/account/delete, the sign-in routes, GET /api/me, and the daily purge route called with the cron secret",
+      "risk": "R3",
+      "checks": [
+        "tests",
+        "G1",
+        "G3.security"
+      ],
+      "checksWhy": "Deletes patient data on a schedule and changes who may sign in: acceptance tests by an independent test author, and one security review of the deletion and the purge route"
+    },
+    {
+      "id": "s1.c3",
+      "title": "Every page and route checks sign-in the same way",
+      "kind": "behavior",
+      "bug": true,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "The routes and pages that read the web session directly: api/admin/register, api/doctors, api/doctors/[id], api/payments/create-order, app/admin/layout, (main)/subscriptions, (main)/appointments",
+      "risk": "R3",
+      "checks": [
+        "tests",
+        "G1",
+        "G3.security"
+      ],
+      "checksWhy": "Found while building s1.c1: seven routes and pages still trust the web cookie, so an old or deleted session acts there; red tests show it, moving them onto the one sign-in check turns them green; a sign-in decision, so one security review"
+    }
+  ]
+}
