@@ -373,7 +373,7 @@ async function googleSignIn(
  * runs the jwt callback (the cookie keeps what it returns) and answers with the
  * session callback's result.
  */
-function useCookie(cookie: Cookie) {
+function presentCookie(cookie: Cookie) {
   getServerSessionMock().mockImplementation(async () => {
     const token = await callbacks.jwt({ token: cookie.token } as any);
     cookie.token = asJson(token);
@@ -439,7 +439,7 @@ async function change(id: string, what: Change) {
 async function signInThen(user: MobileUser, password: string, what: Change | "valid") {
   const cookie = await webSignIn(user.email, password);
   expect(cookie, "the website sign-in of " + user.email).not.toBeNull();
-  useCookie(cookie!);
+  presentCookie(cookie!);
   if (what !== "valid") await change(user.id, what);
 }
 
@@ -1076,7 +1076,7 @@ describe("F4: Google sign-in links to an existing row only for a verified email,
     const cookie = await googleSignIn("google.patient@example.com", "Google Patient", true);
 
     expect(cookie).not.toBeNull();
-    useCookie(cookie!);
+    presentCookie(cookie!);
     expect(await me()).toMatchObject({ status: 200, body: { id: "user_google", role: "PATIENT" } });
   });
 
@@ -1107,7 +1107,7 @@ describe("F4: Google sign-in links to an existing row only for a verified email,
     expect(cookie).not.toBeNull();
     const row = await db.user.findUnique({ where: { email } });
     expect(row).toMatchObject({ email, name: "New Google Patient", role: "PATIENT", passwordHash: null });
-    useCookie(cookie!);
+    presentCookie(cookie!);
     expect(await me()).toMatchObject({ status: 200, body: { id: row!.id, role: "PATIENT" } });
   });
 });
