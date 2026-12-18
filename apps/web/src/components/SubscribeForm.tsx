@@ -65,7 +65,7 @@ export default function SubscribeForm({ plans }: { plans: Plan[] }) {
               }`}
             >
               {popular && (
-                <span className="absolute -top-3 left-1/2 -translate-x-1/2 badge bg-teal-400 text-white">
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 badge bg-teal-400 text-brand-600">
                   Most Popular
                 </span>
               )}

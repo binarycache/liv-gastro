@@ -17,7 +17,7 @@ export default function PlanCard({
       }`}
     >
       {popular && (
-        <span className="absolute -top-3 left-6 badge bg-teal-400 text-white">
+        <span className="absolute -top-3 left-6 badge bg-teal-400 text-brand-600">
           Most Popular
         </span>
       )}

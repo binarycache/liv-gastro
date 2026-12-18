@@ -12,7 +12,8 @@
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
     "db:sections": "tsx prisma/sections.ts",
-    "db:doctors": "tsx prisma/doctor-accounts.ts"
+    "db:doctors": "tsx prisma/doctor-accounts.ts",
+    "db:review": "tsx prisma/review-accounts.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

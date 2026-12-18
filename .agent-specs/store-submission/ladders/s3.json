@@ -1,0 +1,19 @@
+{
+  "subtask": "s3",
+  "checkpoints": [
+    {
+      "id": "s3.c1",
+      "title": "Store build settings, listing text, privacy answers and reviewer login",
+      "kind": "config",
+      "bug": false,
+      "ui": false,
+      "uiPaths": [],
+      "seam": "npx expo config --type public in apps/mobile; eas.json; store/ files; npm run db:review",
+      "risk": "R2",
+      "checks": [
+        "G1"
+      ],
+      "checksWhy": "Settings and text, plus a login script that mirrors prisma/doctor-accounts.ts (upsert only, secrets from the shell); the existing suite stays green and the expo config check is the done command"
+    }
+  ]
+}

@@ -8,6 +8,10 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  // Next compiles JSX with the automatic React runtime; tsconfig.json says
+  // "preserve" only because Next runs its own compiler. Tests that call a
+  // server page or layout in-process need the transform Next applies.
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],

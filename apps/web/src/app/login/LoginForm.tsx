@@ -6,24 +6,30 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import GoogleAuthButton from "@/components/GoogleAuthButton";
+import { safeCallbackUrl } from "@/lib/safe-callback";
 
 type Props = {
   googleEnabled: boolean;
+  /** A plain message the page shows at first, for a sign-in that was sent back here. */
+  notice?: string;
 };
 
-export default function LoginForm({ googleEnabled }: Props) {
+export default function LoginForm({ googleEnabled, notice }: Props) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(notice ?? "");
   const [loading, setLoading] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
-    const callbackUrl =
-      new URLSearchParams(window.location.search).get("callbackUrl") || "";
+    // Only a path on this site is followed; anything else goes to the
+    // after-login page, which sends staff to /admin and patients to /appointments.
+    const callbackUrl = safeCallbackUrl(
+      new URLSearchParams(window.location.search).get("callbackUrl")
+    );
     const res = await signIn("credentials", {
       email,
       password,
@@ -35,16 +41,7 @@ export default function LoginForm({ googleEnabled }: Props) {
       return;
     }
 
-    const sessionRes = await fetch("/api/auth/session");
-    const session = await sessionRes.json().catch(() => null);
-    const role = session?.user?.role as string | undefined;
-    if (callbackUrl) {
-      router.push(callbackUrl);
-    } else if (role === "ADMIN" || role === "DOCTOR") {
-      router.push("/admin");
-    } else {
-      router.push("/appointments");
-    }
+    router.push(callbackUrl);
     router.refresh();
   }
 
@@ -84,14 +81,14 @@ export default function LoginForm({ googleEnabled }: Props) {
           {googleEnabled && (
             <div className="mt-6 space-y-2">
               <GoogleAuthButton mode="signin" />
-              <p className="text-center text-xs text-slate-400">
+              <p className="text-center text-xs text-[var(--lg-placeholder)]">
                 New here? Google will create your patient account.
               </p>
             </div>
           )}
 
           {googleEnabled && (
-            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--lg-placeholder)]">
               <span className="h-px flex-1 bg-slate-200" />
               or email
               <span className="h-px flex-1 bg-slate-200" />
@@ -148,6 +145,24 @@ export default function LoginForm({ googleEnabled }: Props) {
               {loading ? "Signing in…" : "Sign in with email"}
             </button>
           </form>
+
+          <p className="mt-4 text-center text-sm leading-relaxed text-[var(--lg-body)]">
+            By continuing you agree to the{" "}
+            <Link
+              href="/terms"
+              className="font-medium text-teal-700 underline hover:text-teal-800"
+            >
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/privacy"
+              className="font-medium text-teal-700 underline hover:text-teal-800"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </p>
 
           <p className="mt-6 text-center text-sm text-[var(--lg-body)]">
             New patient?{" "}

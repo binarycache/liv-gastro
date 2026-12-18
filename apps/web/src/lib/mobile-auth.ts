@@ -1,8 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "./auth";
-import { store } from "./store";
+import { authOptions, userForCredential } from "./auth";
 
 export type MobileUser = {
   id: string;
@@ -48,10 +47,13 @@ export function signMobileToken(
   return `${body}.${b64url(sig)}`;
 }
 
-/** The signed claims of a token, with the token version it was signed under. */
+/**
+ * The signed claims of a token and the token version it carries as written
+ * (the one rule that turns it into a number is userForCredential's).
+ */
 function readMobileToken(
   token: string
-): (MobileUser & { tokenVersion: number }) | null {
+): (MobileUser & { tokenVersion: unknown }) | null {
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
   const expected = createHmac("sha256", secret()).update(body).digest();
@@ -70,23 +72,21 @@ function readMobileToken(
       name: payload.name,
       role: payload.role,
       doctorId: payload.doctorId ?? null,
-      tokenVersion: typeof payload.tv === "number" ? payload.tv : 0,
+      tokenVersion: payload.tv,
     };
   } catch {
     return null;
   }
 }
 
-/** The signed claims of a token, or null when it is forged or expired. */
-export function verifyMobileToken(token: string): MobileUser | null {
-  const claims = readMobileToken(token);
-  if (!claims) return null;
-  const { tokenVersion: _tokenVersion, ...user } = claims;
-  void _tokenVersion;
-  return user;
-}
-
-/** Cookie session (web) or Bearer mobile token. */
+/**
+ * The one place that decides who a request is, for the Bearer token and the
+ * web cookie alike. Both go through userForCredential: the credential proves
+ * who signed in, the database says what that person may do now. Every page and
+ * route asks this, never the cookie on its own.
+ *
+ * Cookie session (web) or Bearer mobile token.
+ */
 export async function getRequestUser(
   req?: NextRequest | Request
 ): Promise<MobileUser | null> {
@@ -94,30 +94,12 @@ export async function getRequestUser(
     const header = req.headers.get("authorization") || "";
     const match = header.match(/^Bearer\s+(.+)$/i);
     if (match?.[1]) {
-      // The token proves who signed in; the database says what that person
-      // may do now. Role and doctor link come from the row; a deleted user or
-      // a token from before a password change is refused.
       const claims = readMobileToken(match[1].trim());
       if (!claims) return null;
-      const row = await store.getUserById(claims.id);
-      if (!row) return null;
-      if ((row.tokenVersion ?? 0) !== claims.tokenVersion) return null;
-      return {
-        id: row.id,
-        email: row.email,
-        name: row.name,
-        role: row.role,
-        doctorId: row.doctorId ?? null,
-      };
+      return userForCredential(claims.id, claims.tokenVersion);
     }
   }
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return null;
-  return {
-    id: session.user.id,
-    email: session.user.email ?? "",
-    name: session.user.name ?? "",
-    role: String(session.user.role ?? "PATIENT"),
-    doctorId: session.user.doctorId ?? null,
-  };
+  return userForCredential(session.user.id, session.user.tokenVersion);
 }

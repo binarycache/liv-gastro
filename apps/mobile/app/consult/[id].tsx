@@ -16,6 +16,7 @@ import { useAuth } from "../../src/lib/auth";
 import { colors } from "../../src/lib/theme";
 import { formatClinicTime } from "../../src/lib/slot-format";
 import { Button, Text } from "../../src/components/ui";
+import { DoctorReminder } from "../../src/components/DoctorReminder";
 
 type Stage =
   | { kind: "prejoin" }
@@ -277,6 +278,7 @@ export default function ConsultScreen() {
         <Text style={styles.message}>
           Your camera and microphone start when you join. Tap the button when you are ready.
         </Text>
+        {isDoctor ? null : <DoctorReminder />}
         <Button label="Join consultation" icon="videocam-outline" onPress={start} style={styles.wide} />
         <Button
           label={isDoctor ? "Back to today" : "Back to appointments"}
@@ -399,7 +401,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 28,
+    // The 20 dp screen margin, so the buttons line up with every other screen.
+    paddingHorizontal: 20,
+    paddingVertical: 28,
     gap: 12,
   },
   kicker: { color: colors.tealDark, fontWeight: "800", textTransform: "uppercase", fontSize: 13, letterSpacing: 1 },

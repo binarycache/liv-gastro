@@ -1,0 +1,32 @@
+{
+  "subtask": "s2",
+  "checkpoints": [
+    {
+      "id": "s2.c1",
+      "title": "Delete account, privacy and terms, and the doctor reminder on screen",
+      "kind": "behavior",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/**",
+        "apps/mobile/src/**",
+        "apps/web/src/app/(main)/**",
+        "apps/web/src/app/privacy/**",
+        "apps/web/src/app/terms/**",
+        "apps/web/src/app/delete-account/**",
+        "apps/web/src/components/**"
+      ],
+      "seam": "The Profile screen and booking and video screens in the app; the website pages /delete-account, /privacy and /terms",
+      "risk": "R2",
+      "checks": [
+        "G1",
+        "verify"
+      ],
+      "checksWhy": "Screens and pages on the deletion API tested in s1.c2; someone uses them on the emulator and in a browser; G1 because the website build and existing tests must stay green",
+      "surface": [
+        "mobile",
+        "web"
+      ]
+    }
+  ]
+}

@@ -128,6 +128,11 @@ export default function AppointmentsScreen() {
   }, []);
 
   const { upcoming, past } = useMemo(() => split(items, now), [items, now]);
+  // A cancelled visit is never "upcoming", even when its date is ahead, so it
+  // sits here; the heading says so, and its card shows the Cancelled pill.
+  const pastHeading = past.some((a) => a.status === "cancelled")
+    ? "Past and cancelled"
+    : "Past";
   // The admin has no visits of their own: the Clinic summary replaces the list.
   const isAdmin = user?.role === "ADMIN";
 
@@ -304,9 +309,22 @@ export default function AppointmentsScreen() {
           </>
         ) : null}
 
+        {/* Only past or cancelled visits: say so, and offer the next booking above them. */}
+        {!isAdmin && upcoming.length === 0 && past.length > 0 ? (
+          <>
+            <Overline>Upcoming</Overline>
+            <EmptyState
+              icon="calendar-outline"
+              title="No upcoming visits"
+              action={{ label: "Book a visit", onPress: () => router.push("/book") }}
+              style={styles.noneUpcoming}
+            />
+          </>
+        ) : null}
+
         {!isAdmin && past.length > 0 ? (
           <>
-            <Overline>Past</Overline>
+            <Overline>{pastHeading}</Overline>
             {past.map(renderCard)}
           </>
         ) : null}
@@ -407,6 +425,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 10, marginTop: 12 },
   action: { flex: 1 },
   signOut: { marginTop: 20 },
+  noneUpcoming: { marginBottom: 12 },
   error: { color: colors.danger, marginBottom: 8, marginTop: 8 },
   chosen: { marginTop: 14, color: colors.navy, fontWeight: "700", fontSize: 15 },
   sheetBackdrop: {

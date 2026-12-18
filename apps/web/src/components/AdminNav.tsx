@@ -29,7 +29,7 @@ export default function AdminNav({ role = "ADMIN" }: { role?: string }) {
             href={l.href}
             className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition ${
               active
-                ? "bg-teal-400 text-white"
+                ? "bg-teal-400 text-brand-600"
                 : "text-slate-600 hover:bg-brand-50 hover:text-brand-600"
             }`}
           >

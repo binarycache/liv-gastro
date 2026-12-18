@@ -81,22 +81,24 @@ export default function RegisterForm({ googleEnabled }: Props) {
           <h1 className="text-2xl font-bold tracking-tight text-brand-600">
             Create your account
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-[var(--lg-body)]">
-            Sign up with Google in one tap, or use email. Returning patients can
-            use the same Google account to sign in.
-          </p>
+          {googleEnabled && (
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--lg-body)]">
+              Sign up with Google in one tap, or use email. Returning patients can
+              use the same Google account to sign in.
+            </p>
+          )}
 
           {googleEnabled && (
             <div className="mt-6 space-y-2">
               <GoogleAuthButton mode="signup" />
-              <p className="text-center text-xs text-slate-400">
+              <p className="text-center text-xs text-[var(--lg-placeholder)]">
                 Already registered with Google? This signs you in too.
               </p>
             </div>
           )}
 
           {googleEnabled && (
-            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--lg-placeholder)]">
               <span className="h-px flex-1 bg-slate-200" />
               or email
               <span className="h-px flex-1 bg-slate-200" />
@@ -139,7 +141,7 @@ export default function RegisterForm({ googleEnabled }: Props) {
             <div>
               <label className="label" htmlFor="phone">
                 Phone{" "}
-                <span className="font-normal text-slate-400">(optional)</span>
+                <span className="font-normal text-[var(--lg-placeholder)]">(optional)</span>
               </label>
               <input
                 id="phone"
@@ -183,6 +185,24 @@ export default function RegisterForm({ googleEnabled }: Props) {
               {loading ? "Creating account…" : "Sign up with email"}
             </button>
           </form>
+
+          <p className="mt-4 text-center text-sm leading-relaxed text-[var(--lg-body)]">
+            By continuing you agree to the{" "}
+            <Link
+              href="/terms"
+              className="font-medium text-teal-700 underline hover:text-teal-800"
+            >
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/privacy"
+              className="font-medium text-teal-700 underline hover:text-teal-800"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </p>
 
           <p className="mt-6 text-center text-sm text-[var(--lg-body)]">
             Already have an account?{" "}

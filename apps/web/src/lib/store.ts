@@ -12,6 +12,35 @@ export type AppointmentWithSlot = Appointment & {
   slot?: { date: string; time: string } | null;
 };
 
+/**
+ * Thrown by addAppointment when the patient's account is erased or waiting to
+ * be deleted: nothing is booked, and the route answers as for no sign-in.
+ */
+export class AccountNotActiveError extends Error {
+  constructor() {
+    super("The account is not active.");
+    this.name = "AccountNotActiveError";
+  }
+}
+
+/**
+ * Inside a transaction: the account must be active, checked with a write that
+ * locks the user row. The delete request's first write locks the same row, so
+ * either the request landed first and this throws AccountNotActiveError, or
+ * the caller commits first and the request's sweep cancels what it made.
+ */
+async function requireActiveAccount(
+  tx: Prisma.TransactionClient,
+  userId: string
+): Promise<void> {
+  // Adding 0 changes nothing but takes the row lock; the filter is the check.
+  const active = await tx.user.updateMany({
+    where: { id: userId, deletionRequestedAt: null, deletionDueAt: null },
+    data: { tokenVersion: { increment: 0 } },
+  });
+  if (active.count === 0) throw new AccountNotActiveError();
+}
+
 /** Why an appointment action did not happen. */
 export type ActionFailure = "conflict" | "taken";
 
@@ -37,7 +66,7 @@ const SLOT_ORDER = [
 ] as const;
 
 /** The statuses a visit can still act from; anything else is final. */
-const LIVE_STATUSES = ["pending", "confirmed"];
+export const LIVE_STATUSES = ["pending", "confirmed"];
 
 /**
  * Run an appointment action in one transaction. A refusal is thrown inside so
@@ -47,8 +76,15 @@ const LIVE_STATUSES = ["pending", "confirmed"];
 async function runAction(
   work: (tx: Prisma.TransactionClient) => Promise<Appointment | null>
 ): Promise<ActionResult> {
+  return asResult(() => prisma.$transaction(work));
+}
+
+/** Turn a refusal thrown by an action into a plain result; anything else is a real error. */
+async function asResult(
+  run: () => Promise<Appointment | null>
+): Promise<ActionResult> {
   try {
-    const appointment = await prisma.$transaction(work);
+    const appointment = await run();
     if (!appointment) {
       return { ok: false, reason: "conflict", message: "Appointment not found." };
     }
@@ -59,6 +95,35 @@ async function runAction(
     }
     throw err;
   }
+}
+
+/**
+ * Cancel a visit inside the caller's transaction: the status moves only from a
+ * live state on the slot it still holds, and that slot is freed in the same
+ * transaction. This is the only code that frees a slot for a cancelled visit;
+ * the cancel route and the account deletion both run it.
+ */
+async function cancelWithin(
+  tx: Prisma.TransactionClient,
+  id: string
+): Promise<Appointment | null> {
+  const appt = await tx.appointment.findUnique({ where: { id } });
+  if (!appt) throw new ActionError("conflict", "Appointment not found.");
+  const moved = await tx.appointment.updateMany({
+    where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
+    data: { status: "cancelled" },
+  });
+  if (moved.count === 0) {
+    throw new ActionError(
+      "conflict",
+      "This appointment can no longer be cancelled."
+    );
+  }
+  await tx.scheduleSlot.updateMany({
+    where: { id: appt.slotId },
+    data: { booked: false },
+  });
+  return tx.appointment.findUnique({ where: { id } });
 }
 
 export const store = {
@@ -210,6 +275,12 @@ export const store = {
    * Book a slot. The conditional update is the gate: only the request that
    * flips the slot from free to booked may create the appointment, so two
    * patients can never get the same slot. Returns null when it was taken.
+   *
+   * A booking for a signed-in patient first checks, in the same transaction,
+   * that the account is still active, with a write that locks the user row
+   * (the delete request's first write locks the same row): either the request
+   * landed first and the booking is refused (AccountNotActiveError), or the
+   * booking commits first and the request's sweep cancels it.
    */
   addAppointment: async (
     data: Omit<Appointment, "id" | "createdAt" | "status"> & {
@@ -218,6 +289,7 @@ export const store = {
   ): Promise<Appointment | null> => {
     const { slotId, ...rest } = data;
     return prisma.$transaction(async (tx) => {
+      if (rest.patientUserId) await requireActiveAccount(tx, rest.patientUserId);
       const claimed = await tx.scheduleSlot.updateMany({
         where: { id: slotId, booked: false, closed: false },
         data: { booked: true },
@@ -234,25 +306,16 @@ export const store = {
    * a reschedule racing means exactly one of them wins.
    */
   cancelAppointment: async (id: string): Promise<ActionResult> =>
-    runAction(async (tx) => {
-      const appt = await tx.appointment.findUnique({ where: { id } });
-      if (!appt) throw new ActionError("conflict", "Appointment not found.");
-      const moved = await tx.appointment.updateMany({
-        where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
-        data: { status: "cancelled" },
-      });
-      if (moved.count === 0) {
-        throw new ActionError(
-          "conflict",
-          "This appointment can no longer be cancelled."
-        );
-      }
-      await tx.scheduleSlot.updateMany({
-        where: { id: appt.slotId },
-        data: { booked: false },
-      });
-      return tx.appointment.findUnique({ where: { id } });
-    }),
+    runAction((tx) => cancelWithin(tx, id)),
+  /**
+   * The same cancel, run inside a transaction the caller already opened (the
+   * account deletion cancels every upcoming visit in one). A refusal comes
+   * back as a result and writes nothing, so the caller's transaction goes on.
+   */
+  cancelAppointmentWithin: async (
+    tx: Prisma.TransactionClient,
+    id: string
+  ): Promise<ActionResult> => asResult(() => cancelWithin(tx, id)),
   /**
    * Move a visit to another slot of the same doctor. The new slot is claimed
    * with the same conditional update as a booking; the old slot is freed only
@@ -361,7 +424,9 @@ export const store = {
     }),
   /**
    * Record a plan request. It starts pending and unpaid; only payment or the
-   * clinic admin makes it active.
+   * clinic admin makes it active. A request for a signed-in patient first
+   * checks, in the same transaction, that the account is still active, the
+   * same way a booking does (AccountNotActiveError when it is not).
    */
   addSubscription: async (
     data: Omit<
@@ -372,21 +437,24 @@ export const store = {
     const now = new Date();
     const end = new Date(now);
     end.setFullYear(now.getFullYear() + 1);
-    return prisma.subscription.create({
-      data: {
-        planId: data.planId,
-        planName: data.planName,
-        patientUserId: data.patientUserId ?? null,
-        patientName: data.patientName,
-        patientEmail: data.patientEmail,
-        patientPhone: data.patientPhone,
-        price: data.price,
-        startDate: now.toISOString().slice(0, 10),
-        endDate: end.toISOString().slice(0, 10),
-        status: data.status ?? "pending",
-        paymentStatus: data.paymentStatus ?? "unpaid",
-        amountPaise: data.amountPaise ?? data.price * 100,
-      },
+    return prisma.$transaction(async (tx) => {
+      if (data.patientUserId) await requireActiveAccount(tx, data.patientUserId);
+      return tx.subscription.create({
+        data: {
+          planId: data.planId,
+          planName: data.planName,
+          patientUserId: data.patientUserId ?? null,
+          patientName: data.patientName,
+          patientEmail: data.patientEmail,
+          patientPhone: data.patientPhone,
+          price: data.price,
+          startDate: now.toISOString().slice(0, 10),
+          endDate: end.toISOString().slice(0, 10),
+          status: data.status ?? "pending",
+          paymentStatus: data.paymentStatus ?? "unpaid",
+          amountPaise: data.amountPaise ?? data.price * 100,
+        },
+      });
     });
   },
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { store } from "@/lib/store";
+import { AccountNotActiveError, store } from "@/lib/store";
 import { getRequestUser } from "@/lib/mobile-auth";
 import { PHONE_ERROR, normalizePhone } from "@/lib/contact";
 
@@ -52,18 +52,30 @@ export async function POST(req: Request) {
     );
   }
 
-  const sub = await store.addSubscription({
-    planId: plan.id,
-    planName: plan.name,
-    patientUserId: user.id,
-    patientName: user.name,
-    patientEmail: user.email,
-    patientPhone,
-    price: plan.price,
-    amountPaise: plan.price * 100,
-    status: "pending",
-    paymentStatus: "unpaid",
-  });
+  let sub;
+  try {
+    sub = await store.addSubscription({
+      planId: plan.id,
+      planName: plan.name,
+      patientUserId: user.id,
+      patientName: user.name,
+      patientEmail: user.email,
+      patientPhone,
+      price: plan.price,
+      amountPaise: plan.price * 100,
+      status: "pending",
+      paymentStatus: "unpaid",
+    });
+  } catch (err) {
+    // The account asked to be deleted after the sign-in check: signed out now.
+    if (err instanceof AccountNotActiveError) {
+      return NextResponse.json(
+        { error: "Please log in as a patient to subscribe." },
+        { status: 401 }
+      );
+    }
+    throw err;
+  }
 
   return NextResponse.json(sub, { status: 201 });
 }

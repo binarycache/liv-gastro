@@ -81,6 +81,12 @@ export type ConsultPass = {
   expiresAt: string;
 };
 
+/**
+ * What a sign-in answers. `restored` is true when the account was waiting to be
+ * deleted and this sign-in kept it.
+ */
+export type LoginAnswer = { token: string; user: MobileUser; restored?: boolean };
+
 /** The signed-in user as GET /api/me answers, with the phone when the clinic has it. */
 export type Me = MobileUser & { phone?: string | null; doctor?: Doctor | null };
 
@@ -172,7 +178,7 @@ export const api = {
     request<Slot[]>(`/api/schedules?doctorId=${doctorId}&available=1`),
   plans: () => request<Plan[]>("/api/plans"),
   login: (email: string, password: string) =>
-    request<{ token: string; user: MobileUser }>("/api/auth/mobile", {
+    request<LoginAnswer>("/api/auth/mobile", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
@@ -229,6 +235,13 @@ export const api = {
     request<{ success: boolean }>(`/api/schedules?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
       token,
+    }),
+  /** Ask to delete the signed-in patient's account; answers the day it will be erased (ISO). */
+  deleteAccount: (token: string, password: string) =>
+    request<{ deletionDueAt: string }>("/api/account/delete", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ password }),
     }),
   changePassword: (token: string, currentPassword: string, newPassword: string) =>
     request<{ success: boolean; token?: string }>("/api/auth/password", {

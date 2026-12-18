@@ -18,6 +18,7 @@ import { SlotPicker } from "../src/components/SlotPicker";
 import { DoctorAvatar } from "../src/components/DoctorCard";
 import { ConfirmSheet } from "../src/components/ConfirmSheet";
 import { Button, Text, TextInput } from "../src/components/ui";
+import { DoctorReminder } from "../src/components/DoctorReminder";
 import { formatDayLabel, formatTimeLabel } from "../src/lib/slot-format";
 import { PHONE_HELP, REASON_MAX_LENGTH, cleanPhone } from "../src/lib/validate";
 
@@ -390,6 +391,7 @@ export default function BookScreen() {
             {footerHint}
           </Text>
         ) : null}
+        <DoctorReminder />
         <Button
           label={token ? "Confirm booking" : "Sign in to book"}
           onPress={confirm}

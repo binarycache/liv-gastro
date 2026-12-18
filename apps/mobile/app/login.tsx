@@ -5,6 +5,7 @@ import { useAuth } from "../src/lib/auth";
 import { MobileUser, errorText } from "../src/lib/api";
 import { colors } from "../src/lib/theme";
 import { Button, Text, TextInput } from "../src/components/ui";
+import { LegalAgreement } from "../src/components/LegalAgreement";
 
 export default function LoginScreen() {
   const { login, user } = useAuth();
@@ -63,11 +64,12 @@ export default function LoginScreen() {
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button label="Sign in" onPress={submit} loading={busy} style={styles.btn} />
+      {/* The legal line keeps 14 dp of touch room above and below its text, so no margins here. */}
+      <LegalAgreement />
       <Button
         label="New patient? Create an account"
         variant="link"
         onPress={() => router.push(next === "back" ? "/register?next=back" : "/register")}
-        style={styles.link}
       />
     </View>
   );
@@ -78,6 +80,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: "800", color: colors.navy },
   lead: { marginTop: 6, marginBottom: 18, color: colors.body, fontSize: 16 },
   btn: { marginTop: 8 },
-  link: { marginTop: 10 },
   error: { color: colors.danger, marginBottom: 8 },
 });
