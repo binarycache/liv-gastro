@@ -74,12 +74,12 @@ export default function RegisterScreen() {
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button label="Create account" onPress={submit} loading={busy} style={styles.btn} />
-      <LegalAgreement style={styles.legal} />
+      {/* The legal line keeps 14 dp of touch room above and below its text, so no margins here. */}
+      <LegalAgreement />
       <Button
         label="Already have an account? Sign in"
         variant="link"
         onPress={() => router.back()}
-        style={styles.link}
       />
     </ScrollView>
   );
@@ -90,7 +90,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: "800", color: colors.navy },
   lead: { marginTop: 6, marginBottom: 18, color: colors.body, fontSize: 16 },
   btn: { marginTop: 8 },
-  link: { marginTop: 10 },
-  legal: { marginTop: 12 },
   error: { color: colors.danger, marginBottom: 8 },
 });

@@ -91,14 +91,14 @@ export default function RegisterForm({ googleEnabled }: Props) {
           {googleEnabled && (
             <div className="mt-6 space-y-2">
               <GoogleAuthButton mode="signup" />
-              <p className="text-center text-xs text-slate-400">
+              <p className="text-center text-xs text-[var(--lg-placeholder)]">
                 Already registered with Google? This signs you in too.
               </p>
             </div>
           )}
 
           {googleEnabled && (
-            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--lg-placeholder)]">
               <span className="h-px flex-1 bg-slate-200" />
               or email
               <span className="h-px flex-1 bg-slate-200" />
@@ -141,7 +141,7 @@ export default function RegisterForm({ googleEnabled }: Props) {
             <div>
               <label className="label" htmlFor="phone">
                 Phone{" "}
-                <span className="font-normal text-slate-400">(optional)</span>
+                <span className="font-normal text-[var(--lg-placeholder)]">(optional)</span>
               </label>
               <input
                 id="phone"
@@ -186,7 +186,7 @@ export default function RegisterForm({ googleEnabled }: Props) {
             </button>
           </form>
 
-          <p className="mt-4 text-center text-xs leading-relaxed text-[var(--lg-body)]">
+          <p className="mt-4 text-center text-sm leading-relaxed text-[var(--lg-body)]">
             By continuing you agree to the{" "}
             <Link
               href="/terms"

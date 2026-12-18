@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
-/** The frame of a legal page: a title, the date it was last changed, and its sections. */
+/**
+ * The frame of a legal page: a title, the date it was last changed, and its sections.
+ * The column is about 65 characters wide (max-w-prose), so a long legal text stays easy to read.
+ */
 export function LegalDocument({
   title,
   updated,
@@ -13,7 +16,7 @@ export function LegalDocument({
   children: ReactNode;
 }) {
   return (
-    <article className="mx-auto max-w-3xl space-y-8">
+    <article className="mx-auto max-w-prose space-y-8">
       <header>
         <p className="text-sm font-medium text-teal-700">LivGastro</p>
         <h1 className="mt-1 text-3xl font-bold tracking-tight text-brand-600">

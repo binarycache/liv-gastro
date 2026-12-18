@@ -13,10 +13,13 @@ type RowProps = {
   trailing: "chevron-forward" | "open-outline";
   onPress: () => void;
   last?: boolean;
+  /** A destructive entry: its icon and label are danger red, so the meaning reads before the tap. */
+  danger?: boolean;
 };
 
 /** One tappable line of the list, at least 52 dp tall. */
-function Row({ label, icon, trailing, onPress, last }: RowProps) {
+function Row({ label, icon, trailing, onPress, last, danger }: RowProps) {
+  const tone = danger ? colors.danger : colors.navy;
   return (
     <Pressable
       onPress={onPress}
@@ -24,8 +27,8 @@ function Row({ label, icon, trailing, onPress, last }: RowProps) {
       accessibilityLabel={label}
       style={({ pressed }) => [styles.row, !last && styles.rowLine, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={22} color={colors.navy} />
-      <Text style={styles.rowLabel}>{label}</Text>
+      <Ionicons name={icon} size={22} color={tone} />
+      <Text style={[styles.rowLabel, { color: tone }]}>{label}</Text>
       <Ionicons name={trailing} size={20} color={colors.body} />
     </Pressable>
   );
@@ -82,6 +85,7 @@ export default function AccountScreen() {
             trailing="chevron-forward"
             onPress={() => router.push("/delete-account")}
             last
+            danger
           />
         ) : null}
       </View>

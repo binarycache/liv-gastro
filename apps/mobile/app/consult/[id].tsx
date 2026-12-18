@@ -401,7 +401,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 28,
+    // The 20 dp screen margin, so the buttons line up with every other screen.
+    paddingHorizontal: 20,
+    paddingVertical: 28,
     gap: 12,
   },
   kicker: { color: colors.tealDark, fontWeight: "800", textTransform: "uppercase", fontSize: 13, letterSpacing: 1 },

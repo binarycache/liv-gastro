@@ -104,7 +104,7 @@ Source Sans Pro (200–900, italic)
 | Floating FABs | Bottom-left stack: call + WhatsApp |
 
 Buttons:
-- Primary filled teal `#39CABB`, white text (BOOK APPOINTMENT).
+- Primary filled teal `#39CABB` (BOOK APPOINTMENT). The marketing site puts white text on it, which is only 2.0:1 and fails WCAG AA. The LivGastro website uses navy `#002C5D` text on teal (6.8:1). The mobile app fills its buttons with dark teal `#1A7A6F` and white text (5.2:1).
 - Secondary navy `#002C5D` or outlined navy (APPOINTMENT FORM / LEARN MORE).
 - Corners: modest radius (Bootstrap 4 era), not full pills everywhere.
 

@@ -21,7 +21,7 @@ export default async function DeleteAccountPage() {
   const hasPassword = Boolean(row?.passwordHash);
 
   return (
-    <article className="mx-auto max-w-3xl space-y-8">
+    <article className="mx-auto max-w-prose space-y-8">
       <header>
         <p className="text-sm font-medium text-teal-700">LivGastro</p>
         <h1 className="mt-1 text-3xl font-bold tracking-tight text-brand-600">

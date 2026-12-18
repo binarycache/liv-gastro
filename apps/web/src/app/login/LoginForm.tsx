@@ -81,14 +81,14 @@ export default function LoginForm({ googleEnabled, notice }: Props) {
           {googleEnabled && (
             <div className="mt-6 space-y-2">
               <GoogleAuthButton mode="signin" />
-              <p className="text-center text-xs text-slate-400">
+              <p className="text-center text-xs text-[var(--lg-placeholder)]">
                 New here? Google will create your patient account.
               </p>
             </div>
           )}
 
           {googleEnabled && (
-            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--lg-placeholder)]">
               <span className="h-px flex-1 bg-slate-200" />
               or email
               <span className="h-px flex-1 bg-slate-200" />
@@ -146,7 +146,7 @@ export default function LoginForm({ googleEnabled, notice }: Props) {
             </button>
           </form>
 
-          <p className="mt-4 text-center text-xs leading-relaxed text-[var(--lg-body)]">
+          <p className="mt-4 text-center text-sm leading-relaxed text-[var(--lg-body)]">
             By continuing you agree to the{" "}
             <Link
               href="/terms"
