@@ -259,12 +259,5 @@ export function formatInr(n: number) {
   }).format(n);
 }
 
-export const colors = {
-  navy: "#002C5D",
-  teal: "#39CABB",
-  blue: "#3978BE",
-  body: "#616161",
-  surface: "#FFFFFF",
-  muted: "#EEF4F8",
-  bg: "#F4F8FB",
-};
+// The colours live in the theme file with the type; kept here for older imports.
+export { colors } from "./theme";

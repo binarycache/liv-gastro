@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  ActivityIndicator,
-  Image,
-} from "react-native";
-import { useLocalSearchParams, router } from "expo-router";
-import { api, colors, Department, Doctor, errorText, formatInr } from "../../src/lib/api";
-import { doctorImageSource } from "../../src/lib/doctor-images";
+import { View, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
+import { Stack, useLocalSearchParams, router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { api, Department, Doctor, errorText, formatInr } from "../../src/lib/api";
+import { colors } from "../../src/lib/theme";
+import { DoctorIntro, doctorText } from "../../src/components/DoctorCard";
+import { Button, Tag, Text, card } from "../../src/components/ui";
 
 /**
  * The doctor's page: who they are, what they charge and which sections they
@@ -19,6 +14,7 @@ import { doctorImageSource } from "../../src/lib/doctor-images";
  */
 export default function DoctorDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
   const [doctor, setDoctor] = useState<Doctor | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,7 +56,7 @@ export default function DoctorDetailScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={colors.teal} />
+        <ActivityIndicator color={colors.tealDark} />
       </View>
     );
   }
@@ -73,97 +69,64 @@ export default function DoctorDetailScreen() {
     );
   }
 
-  const photo = doctorImageSource(doctor);
-
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      {photo ? <Image source={photo} style={styles.photo} /> : null}
-      <Text style={styles.name}>{doctor.name}</Text>
-      <Text style={styles.specialty}>{doctor.specialty}</Text>
-      <Text style={styles.bio}>{doctor.bio}</Text>
-      <Text style={styles.fee}>{formatInr(doctor.fee)} / visit</Text>
-      {doctor.registrationNumber ? (
-        <Text style={styles.registration}>Reg. no. {doctor.registrationNumber}</Text>
-      ) : null}
+    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: 40 + insets.bottom }]}>
+      <Stack.Screen options={{ title: doctor.name }} />
+      <View style={styles.card}>
+        <DoctorIntro doctor={doctor} size={120} showName={false}>
+          <Text style={[doctorText.specialty, styles.first]}>{doctor.specialty}</Text>
+          <Text style={doctorText.small}>{doctor.experienceYears} years experience</Text>
+          <Text style={doctorText.fee}>{formatInr(doctor.fee)} / visit</Text>
+          {doctor.registrationNumber ? (
+            <Text style={doctorText.small}>Reg. no. {doctor.registrationNumber}</Text>
+          ) : null}
+        </DoctorIntro>
+        {doctor.bio ? <Text style={styles.bio}>{doctor.bio}</Text> : null}
+      </View>
 
       {departments.length > 0 ? (
         <>
-          <Text style={styles.section}>Works in</Text>
+          <Text style={styles.section} accessibilityRole="header">
+            Works in
+          </Text>
           <View style={styles.chipWrap}>
             {departments.map((d) => (
-              <View key={d.id} style={styles.chip}>
-                <Text style={styles.chipText}>{d.name}</Text>
-              </View>
+              <Tag key={d.id} label={d.shortName || d.name} />
             ))}
           </View>
         </>
       ) : null}
 
-      <Text style={styles.section}>Book</Text>
+      <Text style={styles.section} accessibilityRole="header">
+        Book
+      </Text>
       <Text style={styles.muted}>
         Pick a day and a free time in the next step. A clinic visit is at the
         clinic in Lucknow; an online consultation is on your phone.
       </Text>
-      <Pressable style={styles.primaryBtn} onPress={() => openBooking("clinic")}>
-        <Text style={styles.primaryBtnText}>Book clinic visit</Text>
-      </Pressable>
-      <Pressable style={styles.secondaryBtn} onPress={() => openBooking("video")}>
-        <Text style={styles.secondaryBtnText}>Book online consultation</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        <Button label="Book clinic visit" onPress={() => openBooking("clinic")} />
+        <Button label="Book online consultation" variant="secondary" onPress={() => openBooking("video")} />
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 40 },
+  page: { padding: 20 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  photo: {
-    width: "100%",
-    height: 220,
-    borderRadius: 16,
-    marginBottom: 16,
-    backgroundColor: colors.muted,
-  },
-  name: { fontSize: 22, fontWeight: "800", color: colors.navy },
-  specialty: { marginTop: 4, color: colors.teal, fontWeight: "700" },
-  bio: { marginTop: 12, color: colors.body, lineHeight: 22 },
-  fee: { marginTop: 14, fontSize: 24, fontWeight: "800", color: colors.navy },
-  registration: { marginTop: 6, color: colors.body, fontSize: 12 },
+  card: { ...card },
+  first: { marginTop: 0 },
+  bio: { marginTop: 14, color: colors.body, lineHeight: 22, fontSize: 15 },
   section: {
     marginTop: 22,
     marginBottom: 10,
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: "800",
     color: colors.navy,
   },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  chipText: { color: colors.navy, fontSize: 13, fontWeight: "600" },
-  muted: { color: colors.body, lineHeight: 21 },
-  primaryBtn: {
-    marginTop: 16,
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  primaryBtnText: { color: "#fff", fontWeight: "800" },
-  secondaryBtn: {
-    marginTop: 10,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: colors.navy,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  secondaryBtnText: { color: colors.navy, fontWeight: "800" },
-  error: { color: "#b91c1c", textAlign: "center" },
+  muted: { color: colors.body, lineHeight: 22, fontSize: 15 },
+  actions: { marginTop: 16, gap: 10 },
+  error: { color: colors.danger, textAlign: "center" },
 });

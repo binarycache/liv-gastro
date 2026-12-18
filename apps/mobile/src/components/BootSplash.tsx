@@ -1,5 +1,5 @@
 import { View, Text, Image, StyleSheet, ActivityIndicator } from "react-native";
-import { colors } from "../lib/api";
+import { colors } from "../lib/theme";
 
 const logo = require("../../assets/splash-icon.png");
 

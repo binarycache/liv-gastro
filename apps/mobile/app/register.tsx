@@ -1,19 +1,15 @@
 import { useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  Pressable,
-  ActivityIndicator,
-  ScrollView,
-} from "react-native";
+import { StyleSheet, ScrollView } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../src/lib/auth";
-import { colors, errorText } from "../src/lib/api";
+import { errorText } from "../src/lib/api";
+import { colors } from "../src/lib/theme";
+import { Button, Text, TextInput } from "../src/components/ui";
 
 export default function RegisterScreen() {
   const { register } = useAuth();
+  const insets = useSafeAreaInsets();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,83 +43,51 @@ export default function RegisterScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Text style={styles.title}>Create your account</Text>
+    <ScrollView
+      contentContainerStyle={[styles.page, { paddingBottom: 40 + insets.bottom }]}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.title} accessibilityRole="header">
+        Create your account
+      </Text>
       <Text style={styles.lead}>Patients can book appointments and join health plans.</Text>
+      <TextInput placeholder="Full name" value={name} onChangeText={setName} />
       <TextInput
-        style={styles.input}
-        placeholder="Full name"
-        placeholderTextColor="#94a3b8"
-        value={name}
-        onChangeText={setName}
-      />
-      <TextInput
-        style={styles.input}
         autoCapitalize="none"
         keyboardType="email-address"
         placeholder="Email"
-        placeholderTextColor="#94a3b8"
         value={email}
         onChangeText={setEmail}
       />
       <TextInput
-        style={styles.input}
         keyboardType="phone-pad"
         placeholder="Phone (optional)"
-        placeholderTextColor="#94a3b8"
         value={phone}
         onChangeText={setPhone}
       />
       <TextInput
-        style={styles.input}
         secureTextEntry
         placeholder="Password (min 6)"
-        placeholderTextColor="#94a3b8"
         value={password}
         onChangeText={setPassword}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable style={styles.btn} onPress={submit} disabled={busy}>
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.btnText}>Create account</Text>
-        )}
-      </Pressable>
-      <Pressable onPress={() => router.back()}>
-        <Text style={styles.link}>Already have an account? Sign in</Text>
-      </Pressable>
+      <Button label="Create account" onPress={submit} loading={busy} style={styles.btn} />
+      <Button
+        label="Already have an account? Sign in"
+        variant="link"
+        onPress={() => router.back()}
+        style={styles.link}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 40, backgroundColor: colors.bg, flexGrow: 1 },
+  page: { padding: 20, backgroundColor: colors.bg, flexGrow: 1 },
   title: { fontSize: 24, fontWeight: "800", color: colors.navy },
-  lead: { marginTop: 6, marginBottom: 18, color: colors.body },
-  input: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 10,
-    color: colors.navy,
-  },
-  btn: {
-    marginTop: 8,
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  btnText: { color: "#fff", fontWeight: "800" },
-  link: {
-    marginTop: 18,
-    textAlign: "center",
-    color: colors.teal,
-    fontWeight: "700",
-  },
-  error: { color: "#b91c1c", marginBottom: 8 },
+  lead: { marginTop: 6, marginBottom: 18, color: colors.body, fontSize: 16 },
+  btn: { marginTop: 8 },
+  link: { marginTop: 10 },
+  error: { color: colors.danger, marginBottom: 8 },
 });

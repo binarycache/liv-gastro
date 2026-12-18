@@ -1,14 +1,9 @@
 import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { colors, Slot } from "../lib/api";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import type { Slot } from "../lib/api";
+import { colors } from "../lib/theme";
 import { formatDayLabel, formatTimeLabel } from "../lib/slot-format";
+import { Button, Text } from "./ui";
 
 type Props = {
   /** Free, future slots of one doctor, earliest first (GET /api/schedules?available=1). */
@@ -21,6 +16,11 @@ type Props = {
   onRetry: () => void;
   /** Shown when the doctor has no free time at all. */
   emptyText?: string;
+  /**
+   * The side padding of the screen around the picker: the day strip scrolls
+   * under it to the screen edges instead of being cut at the padding.
+   */
+  bleed?: number;
 };
 
 type Day = { date: string; slots: Slot[] };
@@ -53,6 +53,7 @@ export function SlotPicker({
   onSelect,
   onRetry,
   emptyText = "No open times right now. Please check back soon.",
+  bleed = 20,
 }: Props) {
   const days = useMemo(() => groupByDay(slots), [slots]);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function SlotPicker({
   if (loading) {
     return (
       <View style={styles.state}>
-        <ActivityIndicator color={colors.teal} />
+        <ActivityIndicator color={colors.tealDark} />
         <Text style={styles.muted}>Loading open times...</Text>
       </View>
     );
@@ -77,9 +78,7 @@ export function SlotPicker({
     return (
       <View style={styles.state}>
         <Text style={styles.error}>{error}</Text>
-        <Pressable style={styles.retry} onPress={onRetry}>
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
+        <Button label="Try again" onPress={onRetry} />
       </View>
     );
   }
@@ -99,7 +98,8 @@ export function SlotPicker({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.dayStrip}
+        style={{ marginHorizontal: -bleed }}
+        contentContainerStyle={[styles.dayStrip, { paddingHorizontal: bleed }]}
       >
         {days.map((d) => {
           const active = d.date === day;
@@ -107,12 +107,14 @@ export function SlotPicker({
             <Pressable
               key={d.date}
               onPress={() => setPickedDay(d.date)}
-              style={[styles.day, active && styles.dayActive]}
+              style={[styles.day, active && styles.selected]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
             >
-              <Text style={[styles.dayText, active && styles.dayTextActive]}>
+              <Text style={[styles.dayText, active && styles.selectedText]}>
                 {formatDayLabel(d.date)}
               </Text>
-              <Text style={[styles.dayCount, active && styles.dayTextActive]}>
+              <Text style={[styles.dayCount, active && styles.selectedText]}>
                 {d.slots.length === 1 ? "1 time" : `${d.slots.length} times`}
               </Text>
             </Pressable>
@@ -127,9 +129,11 @@ export function SlotPicker({
             <Pressable
               key={slot.id}
               onPress={() => onSelect(slot)}
-              style={[styles.time, active && styles.timeActive]}
+              style={[styles.time, active && styles.selected]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
             >
-              <Text style={[styles.timeText, active && styles.timeTextActive]}>
+              <Text style={[styles.timeText, active && styles.selectedText]}>
                 {formatTimeLabel(slot.time)}
               </Text>
             </Pressable>
@@ -143,39 +147,36 @@ export function SlotPicker({
 const styles = StyleSheet.create({
   state: { alignItems: "flex-start", gap: 10, paddingVertical: 6 },
   muted: { color: colors.body },
-  error: { color: "#b91c1c" },
-  retry: {
-    backgroundColor: colors.teal,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  retryText: { color: "#fff", fontWeight: "700" },
-  dayStrip: { gap: 8, paddingVertical: 2, paddingRight: 8 },
+  error: { color: colors.danger },
+  dayStrip: { gap: 8, paddingVertical: 2 },
   day: {
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 8,
+    minHeight: 56,
+    justifyContent: "center",
     alignItems: "center",
     minWidth: 96,
   },
-  dayActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  dayText: { color: colors.navy, fontWeight: "800", fontSize: 13 },
-  dayCount: { marginTop: 3, color: colors.body, fontSize: 11 },
-  dayTextActive: { color: "#fff" },
+  dayText: { color: colors.navy, fontWeight: "800", fontSize: 14 },
+  dayCount: { marginTop: 2, color: colors.body, fontSize: 12 },
   timeWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
   time: {
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 10,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    minHeight: 48,
+    minWidth: 88,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  timeActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  timeText: { color: colors.navy, fontWeight: "700", fontSize: 13 },
-  timeTextActive: { color: "#fff" },
+  timeText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
+  // The one selected look of every chip in the app: navy with white text.
+  selected: { backgroundColor: colors.navy, borderColor: colors.navy },
+  selectedText: { color: "#FFFFFF" },
 });

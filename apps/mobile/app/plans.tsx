@@ -1,19 +1,15 @@
 import { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  ActivityIndicator,
-  Linking,
-} from "react-native";
-import { api, colors, Plan, formatInr, API_URL } from "../src/lib/api";
+import { View, StyleSheet, ScrollView, ActivityIndicator, Linking } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { api, Plan, formatInr, API_URL } from "../src/lib/api";
 import { useAuth } from "../src/lib/auth";
+import { colors } from "../src/lib/theme";
+import { Button, Text, card } from "../src/components/ui";
 import { router } from "expo-router";
 
 export default function PlansScreen() {
   const { token } = useAuth();
+  const insets = useSafeAreaInsets();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -27,15 +23,17 @@ export default function PlansScreen() {
   }, []);
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: 40 + insets.bottom }]}>
       <Text style={styles.lead}>
         Preventive checkups and vaccination coverage for the year ahead.
       </Text>
-      {loading && <ActivityIndicator color={colors.teal} />}
+      {loading && <ActivityIndicator color={colors.tealDark} />}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {plans.map((p) => (
         <View key={p.id} style={styles.card}>
-          <Text style={styles.name}>{p.name}</Text>
+          <Text style={styles.name} accessibilityRole="header">
+            {p.name}
+          </Text>
           <Text style={styles.desc}>{p.description}</Text>
           <Text style={styles.price}>
             {formatInr(p.price)}
@@ -46,8 +44,8 @@ export default function PlansScreen() {
               • {f}
             </Text>
           ))}
-          <Pressable
-            style={styles.btn}
+          <Button
+            label={token ? "Subscribe on web" : "Sign in to subscribe"}
             onPress={() => {
               if (!token) {
                 router.push("/login");
@@ -55,11 +53,8 @@ export default function PlansScreen() {
               }
               Linking.openURL(`${API_URL}/subscriptions`);
             }}
-          >
-            <Text style={styles.btnText}>
-              {token ? "Subscribe on web" : "Sign in to subscribe"}
-            </Text>
-          </Pressable>
+            style={styles.btn}
+          />
         </View>
       ))}
     </ScrollView>
@@ -67,15 +62,9 @@ export default function PlansScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 40, gap: 14 },
-  lead: { color: colors.body, textAlign: "center", marginBottom: 6 },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
+  page: { padding: 20, gap: 14 },
+  lead: { color: colors.body, textAlign: "center", marginBottom: 6, fontSize: 16, lineHeight: 23 },
+  card: { ...card, padding: 18 },
   name: { fontSize: 17, fontWeight: "800", color: colors.navy, textAlign: "center" },
   desc: { marginTop: 6, color: colors.body, textAlign: "center", lineHeight: 20 },
   price: {
@@ -86,14 +75,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   per: { fontSize: 14, fontWeight: "500", color: colors.body },
-  feature: { marginTop: 8, color: colors.body },
-  btn: {
-    marginTop: 16,
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  btnText: { color: "#fff", fontWeight: "700" },
-  error: { color: "#b91c1c" },
+  feature: { marginTop: 8, color: colors.body, fontSize: 15 },
+  btn: { marginTop: 16 },
+  error: { color: colors.danger },
 });

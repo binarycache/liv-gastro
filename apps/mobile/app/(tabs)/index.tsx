@@ -1,18 +1,12 @@
 import { useCallback, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  ActivityIndicator,
-} from "react-native";
-import { Link, router, useFocusEffect, type Href } from "expo-router";
+import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { router, useFocusEffect, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { api, Appointment, colors, Department } from "../../src/lib/api";
+import { api, Appointment, Department } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth";
-
-type IconName = keyof typeof Ionicons.glyphMap;
+import { colors } from "../../src/lib/theme";
+import { formatLongDate, formatTimeLabel } from "../../src/lib/slot-format";
+import { Button, Overline, Text, card, type IconName } from "../../src/components/ui";
 
 /** How each section reads on Home: its icon and the tab it opens. */
 const SECTION_LOOK: Record<string, { icon: IconName; route: Href }> = {
@@ -69,43 +63,43 @@ export default function HomeScreen() {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.hero}>
-        <Text style={styles.brand}>LivGastro</Text>
-        <Text style={styles.headline}>Book an appointment with our doctors</Text>
-        <Text style={styles.sub}>
-          Liver, gastro, diabetes, and physician care in Lucknow.
+        <Text style={styles.headline} accessibilityRole="header">
+          Book an appointment with our doctors
         </Text>
+        <Text style={styles.sub}>Liver, gastro, diabetes, and physician care in Lucknow.</Text>
         {user ? (
           <Text style={styles.welcome}>Signed in as {user.name}</Text>
         ) : (
-          <Pressable style={styles.secondaryBtn} onPress={() => router.push("/login")}>
-            <Text style={styles.secondaryBtnText}>Sign in</Text>
-          </Pressable>
+          <Button label="Sign in" onPress={() => router.push("/login")} style={styles.heroBtn} />
         )}
       </View>
 
       {visit ? (
         <View style={styles.visitCard}>
-          <Text style={styles.visitLabel}>Your next visit</Text>
+          <Overline style={styles.visitLabel}>Your next visit</Overline>
           <Text style={styles.visitTitle}>{visit.reason || "Consultation"}</Text>
           {visit.slot ? (
             <Text style={styles.visitMeta}>
-              {visit.slot.date} at {visit.slot.time}
+              {formatLongDate(visit.slot.date)} at {formatTimeLabel(visit.slot.time)}
             </Text>
           ) : null}
-          <Pressable style={styles.visitBtn} onPress={() => router.push("/appointments")}>
-            <Text style={styles.visitBtnText}>See all appointments</Text>
-          </Pressable>
+          <Button
+            label="See all appointments"
+            variant="secondary"
+            onPress={() => router.push("/appointments")}
+            style={styles.visitBtn}
+          />
         </View>
       ) : null}
 
-      <Text style={styles.section}>Our sections</Text>
-      {loading && <ActivityIndicator color={colors.teal} />}
+      <Text style={styles.section} accessibilityRole="header">
+        Our sections
+      </Text>
+      {loading && <ActivityIndicator color={colors.tealDark} />}
       {error ? (
         <View style={styles.errorBox}>
           <Text style={styles.error}>{error}</Text>
-          <Pressable style={styles.retryBtn} onPress={load}>
-            <Text style={styles.retryText}>Try again</Text>
-          </Pressable>
+          <Button label="Try again" onPress={load} />
         </View>
       ) : null}
       {departments.map((d) => {
@@ -116,31 +110,31 @@ export default function HomeScreen() {
         return (
           <Pressable
             key={d.id}
-            style={styles.sectionCard}
+            style={({ pressed }) => [styles.sectionCard, pressed && styles.pressed]}
             onPress={() => router.push(look.route)}
+            accessibilityRole="button"
           >
             <View style={styles.sectionIcon}>
-              <Ionicons name={look.icon} size={26} color={colors.teal} />
+              <Ionicons name={look.icon} size={26} color={colors.tealDark} />
             </View>
             <View style={styles.sectionBody}>
-              <Text style={styles.sectionName}>{d.name}</Text>
+              <Text style={styles.sectionName}>{d.shortName || d.name}</Text>
               <Text style={styles.sectionTagline}>{d.tagline}</Text>
               <Text style={styles.sectionDoctors}>
-                {d.doctors.length === 1
-                  ? d.doctors[0].name
-                  : d.doctors.length + " doctors"}
+                {d.doctors.length === 1 ? d.doctors[0].name : d.doctors.length + " doctors"}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
+            <Ionicons name="chevron-forward" size={20} color={colors.body} />
           </Pressable>
         );
       })}
 
-      <Link href="/plans" asChild>
-        <Pressable style={styles.plansCta}>
-          <Text style={styles.plansCtaText}>View health plans</Text>
-        </Pressable>
-      </Link>
+      <Button
+        label="View health plans"
+        variant="secondary"
+        onPress={() => router.push("/plans")}
+        style={styles.plansCta}
+      />
     </ScrollView>
   );
 }
@@ -150,56 +144,24 @@ const styles = StyleSheet.create({
   hero: {
     backgroundColor: colors.navy,
     paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingTop: 20,
     paddingBottom: 28,
   },
-  brand: { color: "#fff", fontSize: 22, fontWeight: "800" },
   headline: {
-    color: "#fff",
+    color: "#FFFFFF",
     fontSize: 26,
     fontWeight: "800",
-    marginTop: 14,
     lineHeight: 32,
   },
-  sub: { color: "rgba(255,255,255,0.85)", marginTop: 10, fontSize: 15, lineHeight: 22 },
-  welcome: { color: colors.teal, marginTop: 14, fontWeight: "600" },
-  secondaryBtn: {
-    marginTop: 16,
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(255,255,255,0.12)",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  secondaryBtnText: { color: "#fff", fontWeight: "700" },
-  visitCard: {
-    marginHorizontal: 20,
-    marginTop: 18,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    padding: 16,
-  },
-  visitLabel: {
-    color: colors.teal,
-    fontWeight: "800",
-    fontSize: 12,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  visitTitle: { marginTop: 6, fontSize: 16, fontWeight: "800", color: colors.navy },
-  visitMeta: { marginTop: 4, color: colors.body },
-  visitBtn: {
-    marginTop: 12,
-    alignSelf: "flex-start",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  visitBtnText: { color: colors.navy, fontWeight: "700" },
+  sub: { color: "rgba(255,255,255,0.85)", marginTop: 10, fontSize: 16, lineHeight: 23 },
+  // The light brand teal reads well on navy (6.9:1).
+  welcome: { color: colors.teal, marginTop: 14, fontWeight: "600", fontSize: 15 },
+  heroBtn: { marginTop: 18, alignSelf: "flex-start", paddingHorizontal: 28 },
+  visitCard: { ...card, marginHorizontal: 20, marginTop: 18 },
+  visitLabel: { marginTop: 0, marginBottom: 0, fontSize: 12 },
+  visitTitle: { marginTop: 6, fontSize: 17, fontWeight: "800", color: colors.navy },
+  visitMeta: { marginTop: 4, color: colors.body, fontSize: 15 },
+  visitBtn: { marginTop: 14, alignSelf: "flex-start" },
   section: {
     marginTop: 22,
     marginHorizontal: 20,
@@ -209,47 +171,27 @@ const styles = StyleSheet.create({
     color: colors.navy,
   },
   sectionCard: {
+    ...card,
     marginHorizontal: 20,
     marginBottom: 12,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    padding: 16,
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
   },
+  pressed: { opacity: 0.85 },
   sectionIcon: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#e8faf7",
+    backgroundColor: colors.tealTint,
     alignItems: "center",
     justifyContent: "center",
   },
   sectionBody: { flex: 1 },
-  sectionName: { fontSize: 16, fontWeight: "800", color: colors.navy },
-  sectionTagline: { marginTop: 4, color: colors.body, fontSize: 13, lineHeight: 18 },
-  sectionDoctors: { marginTop: 6, color: colors.teal, fontWeight: "700", fontSize: 13 },
-  plansCta: {
-    marginHorizontal: 20,
-    marginTop: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  plansCtaText: { color: colors.navy, fontWeight: "700" },
+  sectionName: { fontSize: 17, fontWeight: "800", color: colors.navy },
+  sectionTagline: { marginTop: 4, color: colors.body, fontSize: 14, lineHeight: 19 },
+  sectionDoctors: { marginTop: 6, color: colors.tealDark, fontWeight: "700", fontSize: 14 },
+  plansCta: { marginHorizontal: 20, marginTop: 8 },
   errorBox: { marginHorizontal: 20, alignItems: "center", gap: 10 },
-  error: { color: "#b91c1c", textAlign: "center" },
-  retryBtn: {
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  retryText: { color: "#fff", fontWeight: "700" },
+  error: { color: colors.danger, textAlign: "center" },
 });

@@ -1,9 +1,10 @@
-import { Text, StyleSheet, ColorValue } from "react-native";
+import { Platform, StyleSheet, type ColorValue } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "../lib/api";
+import { ANDROID_HEADER_HEIGHT, colors, headerOptions } from "../lib/theme";
+import { Text, type IconName } from "./ui";
 
-export type IconName = keyof typeof Ionicons.glyphMap;
+export type { IconName };
 
 export function tabIcon(name: IconName, focusedName: IconName) {
   return ({ color, size, focused }: { color: ColorValue; size: number; focused: boolean }) => (
@@ -12,40 +13,55 @@ export function tabIcon(name: IconName, focusedName: IconName) {
 }
 
 /**
- * Two lines at 10 dp: "Gastro & Liver" and "General Physician" are too wide for
- * one line in a fifth of a 360 dp screen, and a truncated label reads badly.
+ * One line at 11 dp, shrunk a little only when a label is too wide for its tab
+ * ("General Physician" in a fifth of a 360 dp screen).
  */
 export function tabLabel(text: string) {
   return ({ color }: { color: ColorValue; focused: boolean; position: string; children: string }) => (
-    <Text style={[styles.tabLabel, { color }]} numberOfLines={2}>
+    <Text
+      style={[styles.tabLabel, { color }]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.8}
+    >
       {text}
     </Text>
   );
 }
 
-/** The look both tab bars share: navy header, teal active tab, room for the system bar. */
+/**
+ * The look both tab bars share: the same navy header as the stack screens (same
+ * title style and height), a dark teal active tab and grey inactive tabs that
+ * stay readable, and room for the system bar.
+ */
 export function useTabScreenOptions() {
   const insets = useSafeAreaInsets();
+  const header = headerOptions();
   return {
-    headerStyle: { backgroundColor: colors.navy },
-    headerTintColor: "#fff",
-    tabBarActiveTintColor: colors.teal,
-    tabBarInactiveTintColor: "#94a3b8",
+    ...header,
+    headerStyle: {
+      ...header.headerStyle,
+      // The tab header is drawn by JavaScript and is 8 dp taller than the native
+      // stack header on Android by default; match the stack screens.
+      ...(Platform.OS === "android" ? { height: insets.top + ANDROID_HEADER_HEIGHT } : null),
+    },
+    sceneStyle: { backgroundColor: colors.bg },
+    tabBarActiveTintColor: colors.tealDark,
+    tabBarInactiveTintColor: colors.body,
     tabBarStyle: {
-      backgroundColor: "#fff",
-      borderTopColor: "#e2e8f0",
+      backgroundColor: colors.surface,
+      borderTopColor: colors.border,
       height: 66 + insets.bottom,
       paddingTop: 6,
       paddingBottom: insets.bottom,
     },
-    tabBarLabelStyle: { fontSize: 10, fontWeight: "600" as const },
   };
 }
 
 const styles = StyleSheet.create({
   tabLabel: {
-    fontSize: 10,
-    lineHeight: 12,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: "600",
     textAlign: "center",
   },

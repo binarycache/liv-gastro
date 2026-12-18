@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { StyleSheet, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
-import { API_URL, Appointment, colors } from "../lib/api";
+import { API_URL, Appointment } from "../lib/api";
+import { colors } from "../lib/theme";
 import { clinicDate, formatLongDate } from "../lib/slot-format";
+import { Button, Overline, Text, card } from "./ui";
 
 /**
  * What the admin sees on the Appointments tab instead of a visit list: today's
@@ -16,7 +17,7 @@ export function ClinicSummary({ items, now }: { items: Appointment[]; now: numbe
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>Clinic</Text>
+      <Overline style={styles.title}>Clinic</Overline>
       <Text style={styles.date}>{formatLongDate(today)}</Text>
       <Text style={styles.count}>
         {todays.length === 0
@@ -30,38 +31,21 @@ export function ClinicSummary({ items, now }: { items: Appointment[]; now: numbe
           {clinic} at the clinic, {online} online {online === 1 ? "consultation" : "consultations"}
         </Text>
       ) : null}
-      <Pressable
-        style={styles.btn}
+      <Button
+        label="Open admin on the website"
+        icon="open-outline"
         onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/admin`).catch(() => {})}
-      >
-        <Ionicons name="open-outline" size={16} color="#fff" />
-        <Text style={styles.btnText}>Open admin on the website</Text>
-      </Pressable>
+        style={styles.btn}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  title: { fontSize: 13, fontWeight: "800", letterSpacing: 0.6, textTransform: "uppercase", color: colors.teal },
-  date: { marginTop: 6, color: colors.body, fontSize: 13 },
-  count: { marginTop: 4, fontSize: 20, fontWeight: "800", color: colors.navy },
-  split: { marginTop: 4, color: colors.body },
-  btn: {
-    marginTop: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: colors.blue,
-    borderRadius: 12,
-    paddingVertical: 12,
-  },
-  btnText: { color: "#fff", fontWeight: "700" },
+  card: { ...card },
+  title: { marginTop: 0, marginBottom: 0 },
+  date: { marginTop: 6, color: colors.body, fontSize: 14 },
+  count: { marginTop: 4, fontSize: 22, fontWeight: "800", color: colors.navy },
+  split: { marginTop: 4, color: colors.body, fontSize: 15 },
+  btn: { marginTop: 16 },
 });

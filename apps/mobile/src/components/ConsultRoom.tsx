@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -14,7 +14,8 @@ import {
 } from "@livekit/react-native";
 import { DisconnectReason, LocalVideoTrack, MediaDeviceFailure, Track } from "livekit-client";
 import type { LocalParticipant, RoomOptions } from "livekit-client";
-import { colors } from "../lib/api";
+import { colors } from "../lib/theme";
+import { Text } from "./ui";
 
 // Sets up WebRTC for JavaScript. The consult screen loads this file only when
 // a call is about to start, so the rest of the app never pays for it.
@@ -389,12 +390,14 @@ const styles = StyleSheet.create({
   },
   doctor: { color: "#fff", fontSize: 17, fontWeight: "800" },
   reg: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 2 },
+  // Square corners: the camera picture is drawn on its own Android surface,
+  // which a rounded parent cannot clip, so a rounded frame left its corners
+  // showing. With a square frame the picture and the frame line up.
   selfWrap: {
     position: "absolute",
     right: 14,
     width: 104,
     height: 148,
-    borderRadius: 12,
     overflow: "hidden",
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.8)",

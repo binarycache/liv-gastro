@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import { api, colors, errorText, Slot } from "../../src/lib/api";
+import { api, errorText, Slot } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth";
+import { colors } from "../../src/lib/theme";
+import { ConfirmSheet } from "../../src/components/ConfirmSheet";
+import { Button, EmptyState, Notice, Overline, Text, card } from "../../src/components/ui";
 import {
   addDays,
   clinicDate,
@@ -40,11 +41,26 @@ const PRESETS: { label: string; from: number; to: number }[] = [
   { label: "Evening 6 to 8", from: 18 * 60, to: 20 * 60 },
 ];
 
+/** The range the form opens on when today has none left: late morning of the next day. */
+const NEXT_DAY_PRESET = PRESETS[1];
+
 /** "HH:mm" from minutes after midnight. */
 function toTime(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/**
+ * Where the add form starts: the first quick range of today that has not
+ * started yet, or, late in the day, the next day. It never opens on times that
+ * have already passed.
+ */
+function firstChoice(now: number): { date: string | null; from: number; to: number } {
+  const today = clinicDate(now);
+  const preset = PRESETS.find((p) => !isSlotPast(today, toTime(p.from), now));
+  if (preset) return { date: null, from: preset.from, to: preset.to };
+  return { date: addDays(today, 1), from: NEXT_DAY_PRESET.from, to: NEXT_DAY_PRESET.to };
 }
 
 type Day = { date: string; slots: Slot[] };
@@ -59,13 +75,16 @@ export default function ScheduleScreen() {
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  // The open time the doctor asked to remove, while the confirm sheet is up.
+  const [removing, setRemoving] = useState<Slot | null>(null);
 
   // The add form: which day, from when to when, and how often.
   const [now, setNow] = useState(() => Date.now());
   const today = clinicDate(now);
-  const [date, setDate] = useState<string | null>(null);
-  const [from, setFrom] = useState(10 * 60);
-  const [to, setTo] = useState(13 * 60);
+  const [start] = useState(() => firstChoice(Date.now()));
+  const [date, setDate] = useState<string | null>(start.date);
+  const [from, setFrom] = useState(start.from);
+  const [to, setTo] = useState(start.to);
   const [interval, setIntervalMinutes] = useState(30);
   const chosenDate = date ?? today;
 
@@ -178,173 +197,213 @@ export default function ScheduleScreen() {
     }
   }
 
-  function askRemove(slot: Slot) {
-    Alert.alert(
-      "Remove this time?",
-      `${formatTimeLabel(slot.time)} on ${formatLongDate(slot.date)} will no longer be open for booking.`,
-      [
-        { text: "Keep it", style: "cancel" },
-        { text: "Remove", style: "destructive", onPress: () => remove(slot) },
-      ]
-    );
+  function confirmRemove() {
+    const slot = removing;
+    setRemoving(null);
+    if (slot) remove(slot);
   }
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.page}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-    >
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Add times</Text>
+    <>
+      <ScrollView
+        contentContainerStyle={styles.page}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} colors={[colors.tealDark]} />}
+      >
+        <View style={styles.card}>
+          <Text style={styles.cardTitle} accessibilityRole="header">
+            Add times
+          </Text>
 
-        <Text style={styles.label}>Day</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayStrip}>
-          {dayStrip.map((d) => {
-            const active = d === chosenDate;
-            return (
-              <Pressable
-                key={d}
-                onPress={() => setDate(d)}
-                style={[styles.day, active && styles.dayActive]}
-              >
-                <Text style={[styles.dayText, active && styles.dayTextActive]}>
-                  {d === today ? "Today" : formatDayLabel(d)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+          <Text style={styles.label}>Day</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.dayScroller}
+            contentContainerStyle={styles.dayStrip}
+          >
+            {dayStrip.map((d) => {
+              const active = d === chosenDate;
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => setDate(d)}
+                  style={[styles.chip, active && styles.selected]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.chipText, active && styles.selectedText]}>
+                    {d === today ? "Today" : formatDayLabel(d)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
 
-        <Text style={styles.label}>Quick times</Text>
-        <View style={styles.wrap}>
-          {PRESETS.map((p) => {
-            const active = p.from === from && p.to === to;
-            return (
-              <Pressable
-                key={p.label}
-                onPress={() => {
-                  setFrom(p.from);
-                  setTo(p.to);
-                }}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{p.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+          <Text style={styles.label}>Quick times</Text>
+          <View style={styles.wrap}>
+            {PRESETS.map((p) => {
+              const active = p.from === from && p.to === to;
+              return (
+                <Pressable
+                  key={p.label}
+                  onPress={() => {
+                    setFrom(p.from);
+                    setTo(p.to);
+                  }}
+                  style={[styles.chip, active && styles.selected]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.chipText, active && styles.selectedText]}>{p.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-        <View style={styles.rangeRow}>
-          <Stepper
-            title="Start"
-            value={formatTimeLabel(toTime(from))}
-            onLess={() => moveFrom(-STEP_MINUTES)}
-            onMore={() => moveFrom(STEP_MINUTES)}
-            lessLabel="Start earlier"
-            moreLabel="Start later"
-          />
-          <Stepper
-            title="End"
-            value={formatTimeLabel(toTime(to))}
-            onLess={() => moveTo(-STEP_MINUTES)}
-            onMore={() => moveTo(STEP_MINUTES)}
-            lessLabel="End earlier"
-            moreLabel="End later"
-          />
-        </View>
+          <View style={styles.steppers}>
+            <Stepper
+              title="Start"
+              value={formatTimeLabel(toTime(from))}
+              onLess={() => moveFrom(-STEP_MINUTES)}
+              onMore={() => moveFrom(STEP_MINUTES)}
+              lessLabel="Start earlier"
+              moreLabel="Start later"
+            />
+            <Stepper
+              title="End"
+              value={formatTimeLabel(toTime(to))}
+              onLess={() => moveTo(-STEP_MINUTES)}
+              onMore={() => moveTo(STEP_MINUTES)}
+              lessLabel="End earlier"
+              moreLabel="End later"
+            />
+          </View>
 
-        <Text style={styles.label}>One time every</Text>
-        <View style={styles.wrap}>
-          {INTERVALS.map((n) => {
-            const active = n === interval;
-            return (
-              <Pressable
-                key={n}
-                onPress={() => setIntervalMinutes(n)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{n} minutes</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+          <Text style={styles.label}>One time every</Text>
+          <View style={styles.wrap}>
+            {INTERVALS.map((n) => {
+              const active = n === interval;
+              return (
+                <Pressable
+                  key={n}
+                  onPress={() => setIntervalMinutes(n)}
+                  style={[styles.chip, active && styles.selected]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.chipText, active && styles.selectedText]}>{n} minutes</Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-        <Text style={styles.preview}>
-          {planned.length === 0
-            ? passed > 0
-              ? "These times have already passed. Pick a later range or another day."
-              : "Every time in this range is already in your schedule."
-            : `${planned.length} new ${planned.length === 1 ? "time" : "times"} on ${formatDayLabel(chosenDate)}: ${formatTimeLabel(planned[0])} to ${formatTimeLabel(planned[planned.length - 1])}`}
-        </Text>
-        <Pressable
-          style={[styles.btn, (planned.length === 0 || saving) && styles.btnDisabled]}
-          disabled={planned.length === 0 || saving}
-          onPress={addTimes}
-        >
-          {saving ? (
-            <ActivityIndicator color="#fff" />
+          {planned.length === 0 ? (
+            <Notice tone={passed > 0 ? "warning" : "info"} style={styles.preview}>
+              {passed > 0
+                ? "These times have already passed. Pick a later range or another day."
+                : "Every time in this range is already in your schedule."}
+            </Notice>
           ) : (
-            <Text style={styles.btnText}>
-              {planned.length > 0 ? `Add ${planned.length} ${planned.length === 1 ? "time" : "times"}` : "Add times"}
+            <Text style={[styles.preview, styles.previewText]}>
+              {`${planned.length} new ${planned.length === 1 ? "time" : "times"} on ${formatDayLabel(chosenDate)}: ${formatTimeLabel(planned[0])} to ${formatTimeLabel(planned[planned.length - 1])}`}
             </Text>
           )}
-        </Pressable>
-      </View>
-
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {loading && !loaded ? <ActivityIndicator color={colors.teal} /> : null}
-
-      <Text style={styles.sectionTitle}>Your schedule</Text>
-      {loaded && days.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>No times open</Text>
-          <Text style={styles.emptyText}>Add times above so patients can book you.</Text>
+          <Button
+            label={
+              planned.length > 0
+                ? `Add ${planned.length} ${planned.length === 1 ? "time" : "times"}`
+                : "Add times"
+            }
+            disabled={planned.length === 0}
+            loading={saving}
+            onPress={addTimes}
+          />
         </View>
-      ) : null}
 
-      {days.map((d) => {
-        const booked = d.slots.filter((s) => s.booked).length;
-        const free = d.slots.length - booked;
-        return (
-          <View key={d.date} style={styles.card}>
-            <Text style={styles.dayHeading}>{formatDayHeading(d.date, today)}</Text>
-            <Text style={styles.dayCount}>
-              {free} open, {booked} booked
-            </Text>
-            <View style={styles.wrap}>
-              {d.slots.map((s) =>
-                s.booked ? (
-                  <View key={s.id} style={[styles.slot, styles.slotBooked]}>
-                    <Ionicons name="lock-closed" size={12} color="#fff" />
-                    <Text style={styles.slotBookedText}>{formatTimeLabel(s.time)}</Text>
-                  </View>
-                ) : (
-                  <Pressable
-                    key={s.id}
-                    style={[styles.slot, removingId === s.id && styles.btnDisabled]}
-                    disabled={removingId === s.id}
-                    onPress={() => askRemove(s)}
-                    accessibilityLabel={`Remove ${formatTimeLabel(s.time)}`}
-                  >
-                    <Text style={styles.slotText}>{formatTimeLabel(s.time)}</Text>
-                    <Ionicons name="close" size={14} color="#64748b" />
-                  </Pressable>
-                )
-              )}
+        {notice ? (
+          <Notice tone="success" style={styles.message}>
+            {notice}
+          </Notice>
+        ) : null}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {loading && !loaded ? <ActivityIndicator color={colors.tealDark} /> : null}
+
+        <Overline>Your schedule</Overline>
+        {days.length > 0 ? (
+          <Text style={styles.howTo}>
+            Tap an open time to remove it. A booked time stays until the visit is cancelled.
+          </Text>
+        ) : null}
+        {loaded && days.length === 0 ? (
+          <EmptyState
+            icon="time-outline"
+            title="No times open"
+            message="Add times above so patients can book you."
+          />
+        ) : null}
+
+        {days.map((d) => {
+          const booked = d.slots.filter((s) => s.booked).length;
+          const free = d.slots.length - booked;
+          return (
+            <View key={d.date} style={styles.card}>
+              <Text style={styles.dayHeading}>{formatDayHeading(d.date, today)}</Text>
+              <Text style={styles.dayCount}>
+                {free} open, {booked} booked
+              </Text>
+              <View style={styles.wrap}>
+                {d.slots.map((s) =>
+                  s.booked ? (
+                    <View
+                      key={s.id}
+                      style={[styles.slot, styles.slotBooked]}
+                      accessible
+                      accessibilityLabel={`${formatTimeLabel(s.time)}, booked`}
+                    >
+                      <Ionicons name="lock-closed" size={14} color={colors.slate} />
+                      <Text style={styles.slotBookedText}>{formatTimeLabel(s.time)}</Text>
+                    </View>
+                  ) : (
+                    <Pressable
+                      key={s.id}
+                      style={[styles.slot, styles.slotOpen, removingId === s.id && styles.busy]}
+                      disabled={removingId === s.id}
+                      onPress={() => setRemoving(s)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${formatTimeLabel(s.time)}`}
+                    >
+                      <Text style={styles.slotOpenText}>{formatTimeLabel(s.time)}</Text>
+                      <Ionicons name="close" size={16} color={colors.tealDark} />
+                    </Pressable>
+                  )
+                )}
+              </View>
             </View>
-          </View>
-        );
-      })}
-      {days.length > 0 ? (
-        <Text style={styles.footnote}>
-          Tap an open time to remove it. A booked time stays until the visit is cancelled.
-        </Text>
-      ) : null}
-    </ScrollView>
+          );
+        })}
+      </ScrollView>
+
+      <ConfirmSheet
+        visible={!!removing}
+        icon="alert-circle-outline"
+        tone="danger"
+        title="Remove this time?"
+        message={
+          removing
+            ? `${formatTimeLabel(removing.time)} on ${formatLongDate(removing.date)} will no longer be open for booking.`
+            : undefined
+        }
+        actions={[
+          { label: "Remove", variant: "danger", onPress: confirmRemove },
+          { label: "Keep it", variant: "secondary", onPress: () => setRemoving(null) },
+        ]}
+        onClose={() => setRemoving(null)}
+      />
+    </>
   );
 }
 
+/** One end of the range: its name, a minus and a plus button (48 dp each), and the time. */
 function Stepper({
   title,
   value,
@@ -362,114 +421,89 @@ function Stepper({
 }) {
   return (
     <View style={styles.stepper}>
-      <Text style={styles.label}>{title}</Text>
-      <View style={styles.stepperRow}>
-        <Pressable style={styles.stepBtn} onPress={onLess} accessibilityLabel={lessLabel} hitSlop={6}>
-          <Ionicons name="remove" size={18} color={colors.navy} />
-        </Pressable>
-        <Text style={styles.stepValue}>{value}</Text>
-        <Pressable style={styles.stepBtn} onPress={onMore} accessibilityLabel={moreLabel} hitSlop={6}>
-          <Ionicons name="add" size={18} color={colors.navy} />
-        </Pressable>
-      </View>
+      <Text style={styles.stepTitle}>{title}</Text>
+      <Pressable
+        style={({ pressed }) => [styles.stepBtn, pressed && styles.busy]}
+        onPress={onLess}
+        accessibilityRole="button"
+        accessibilityLabel={lessLabel}
+      >
+        <Ionicons name="remove" size={22} color={colors.navy} />
+      </Pressable>
+      <Text style={styles.stepValue} accessibilityLabel={`${title} ${value}`}>
+        {value}
+      </Text>
+      <Pressable
+        style={({ pressed }) => [styles.stepBtn, pressed && styles.busy]}
+        onPress={onMore}
+        accessibilityRole="button"
+        accessibilityLabel={moreLabel}
+      >
+        <Ionicons name="add" size={22} color={colors.navy} />
+      </Pressable>
     </View>
   );
 }
 
+const CARD_PADDING = 14;
+
 const styles = StyleSheet.create({
   page: { padding: 20, paddingBottom: 40 },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  cardTitle: { fontSize: 16, fontWeight: "800", color: colors.navy },
-  label: { marginTop: 12, marginBottom: 6, color: colors.body, fontSize: 12, fontWeight: "700" },
-  sectionTitle: {
-    marginTop: 8,
-    marginBottom: 10,
-    fontSize: 13,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: colors.teal,
-  },
-  dayStrip: { gap: 8, paddingRight: 8 },
-  day: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  dayActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  dayText: { color: colors.navy, fontWeight: "700", fontSize: 13 },
-  dayTextActive: { color: "#fff" },
+  card: { ...card, padding: CARD_PADDING, marginBottom: 12 },
+  cardTitle: { fontSize: 18, fontWeight: "800", color: colors.navy },
+  label: { marginTop: 14, marginBottom: 8, color: colors.body, fontSize: 13, fontWeight: "700" },
+  // The day strip runs to the card's edges instead of stopping at its padding.
+  dayScroller: { marginHorizontal: -CARD_PADDING },
+  dayStrip: { gap: 8, paddingHorizontal: CARD_PADDING },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  chipText: { color: colors.navy, fontWeight: "700", fontSize: 13 },
-  chipTextActive: { color: "#fff" },
-  rangeRow: { flexDirection: "row", gap: 16 },
-  stepper: { flex: 1 },
-  stepperRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  stepBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
   },
-  stepValue: { color: colors.navy, fontWeight: "800", fontSize: 14 },
-  preview: { marginTop: 14, marginBottom: 10, color: colors.navy, fontWeight: "700" },
-  btn: {
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  btnDisabled: { opacity: 0.5 },
-  btnText: { color: "#fff", fontWeight: "700" },
-  notice: { color: "#1a7670", fontWeight: "700", marginBottom: 8 },
-  error: { color: "#b91c1c", marginBottom: 8 },
-  empty: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 24,
-    alignItems: "center",
+  chipText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
+  // The one selected look of every chip in the app: navy with white text.
+  selected: { backgroundColor: colors.navy, borderColor: colors.navy },
+  selectedText: { color: "#FFFFFF" },
+  steppers: { marginTop: 14, gap: 10 },
+  stepper: { flexDirection: "row", alignItems: "center", gap: 10 },
+  stepTitle: { flex: 1, color: colors.body, fontSize: 14, fontWeight: "700" },
+  stepBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  emptyTitle: { fontWeight: "700", color: colors.navy, marginBottom: 6 },
-  emptyText: { color: colors.body, textAlign: "center" },
-  dayHeading: { fontSize: 15, fontWeight: "800", color: colors.navy },
-  dayCount: { marginTop: 2, marginBottom: 10, color: colors.body, fontSize: 12 },
+  stepValue: { minWidth: 84, textAlign: "center", color: colors.navy, fontWeight: "800", fontSize: 16 },
+  preview: { marginTop: 16, marginBottom: 12 },
+  previewText: { color: colors.navy, fontWeight: "700", fontSize: 15, lineHeight: 21 },
+  message: { marginBottom: 10 },
+  error: { color: colors.danger, marginBottom: 8 },
+  howTo: { marginTop: -4, marginBottom: 10, color: colors.body, fontSize: 14, lineHeight: 20 },
+  dayHeading: { fontSize: 16, fontWeight: "800", color: colors.navy },
+  dayCount: { marginTop: 2, marginBottom: 10, color: colors.body, fontSize: 13 },
   slot: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    minHeight: 48,
   },
-  slotBooked: { backgroundColor: colors.navy, borderColor: colors.navy },
-  slotText: { color: colors.navy, fontWeight: "700", fontSize: 13 },
-  slotBookedText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  footnote: { marginTop: 4, color: colors.body, fontSize: 12 },
+  // Open times are teal (they can still be booked); booked ones are muted and locked.
+  slotOpen: { backgroundColor: colors.tealTint, borderColor: colors.tealBorder },
+  slotOpenText: { color: colors.tealDark, fontWeight: "700", fontSize: 14 },
+  slotBooked: { backgroundColor: colors.slateTint, borderColor: colors.border },
+  slotBookedText: { color: colors.slate, fontWeight: "700", fontSize: 14 },
+  busy: { opacity: 0.5 },
 });

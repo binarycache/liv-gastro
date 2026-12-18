@@ -1,16 +1,10 @@
 import { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { api, colors, errorText, Me } from "../../src/lib/api";
+import { api, errorText, Me } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth";
+import { colors } from "../../src/lib/theme";
+import { Button, Notice, Tag, Text, TextInput, card } from "../../src/components/ui";
 
 /** The shortest password the server accepts. */
 const MIN_PASSWORD = 8;
@@ -37,7 +31,7 @@ export default function ProfileScreen() {
       setSections(
         departments
           .filter((d) => d.doctors.some((doc) => doc.id === mine.doctorId))
-          .map((d) => d.name)
+          .map((d) => d.shortName || d.name)
       );
     } catch (e) {
       setError(errorText(e, "Could not load your profile."));
@@ -87,9 +81,11 @@ export default function ProfileScreen() {
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <View style={styles.card}>
-        <Text style={styles.name}>{me?.name ?? user?.name}</Text>
+        <Text style={styles.name} accessibilityRole="header">
+          {me?.name ?? user?.name}
+        </Text>
         <Text style={styles.meta}>{me?.email ?? user?.email}</Text>
-        {doctor?.specialty ? <Text style={styles.meta}>{doctor.specialty}</Text> : null}
+        {doctor?.specialty ? <Text style={styles.specialty}>{doctor.specialty}</Text> : null}
         {doctor?.qualifications ? <Text style={styles.meta}>{doctor.qualifications}</Text> : null}
         {doctor?.registrationNumber ? (
           <Text style={styles.meta}>Registration no. {doctor.registrationNumber}</Text>
@@ -98,9 +94,7 @@ export default function ProfileScreen() {
         {sections.length > 0 ? (
           <View style={styles.wrap}>
             {sections.map((s) => (
-              <View key={s} style={styles.tag}>
-                <Text style={styles.tagText}>{s}</Text>
-              </View>
+              <Tag key={s} label={s} />
             ))}
           </View>
         ) : (
@@ -110,93 +104,54 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Change password</Text>
+        <Text style={styles.cardTitle} accessibilityRole="header">
+          Change password
+        </Text>
         <TextInput
-          style={styles.input}
           secureTextEntry
           autoCapitalize="none"
           placeholder="Current password"
-          placeholderTextColor="#94a3b8"
           value={current}
           onChangeText={setCurrent}
         />
         <TextInput
-          style={styles.input}
           secureTextEntry
           autoCapitalize="none"
           placeholder="New password (min 8)"
-          placeholderTextColor="#94a3b8"
           value={next}
           onChangeText={setNext}
         />
         <TextInput
-          style={styles.input}
           secureTextEntry
           autoCapitalize="none"
           placeholder="New password again"
-          placeholderTextColor="#94a3b8"
           value={again}
           onChangeText={setAgain}
         />
         {passwordError ? <Text style={styles.error}>{passwordError}</Text> : null}
-        {passwordDone ? <Text style={styles.done}>Your password has been changed.</Text> : null}
-        <Pressable style={[styles.btn, saving && styles.btnDisabled]} disabled={saving} onPress={changePassword}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Change password</Text>}
-        </Pressable>
+        {passwordDone ? (
+          <Notice tone="success" style={styles.done}>
+            Your password has been changed.
+          </Notice>
+        ) : null}
+        <Button label="Change password" onPress={changePassword} loading={saving} style={styles.btn} />
       </View>
 
-      <Pressable style={styles.signOut} onPress={logout}>
-        <Text style={styles.signOutText}>Sign out</Text>
-      </Pressable>
+      <Button label="Sign out" variant="dangerOutline" onPress={logout} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   page: { padding: 20, paddingBottom: 40 },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  name: { fontSize: 20, fontWeight: "800", color: colors.navy },
-  cardTitle: { fontSize: 16, fontWeight: "800", color: colors.navy, marginBottom: 10 },
-  meta: { marginTop: 4, color: colors.body },
-  label: { marginTop: 14, marginBottom: 6, color: colors.body, fontSize: 12, fontWeight: "700" },
+  card: { ...card, marginBottom: 12 },
+  name: { fontSize: 22, fontWeight: "800", color: colors.navy },
+  cardTitle: { fontSize: 18, fontWeight: "800", color: colors.navy, marginBottom: 12 },
+  meta: { marginTop: 4, color: colors.body, fontSize: 15, lineHeight: 21 },
+  specialty: { marginTop: 6, color: colors.tealDark, fontSize: 15, fontWeight: "700" },
+  label: { marginTop: 16, marginBottom: 8, color: colors.body, fontSize: 13, fontWeight: "700" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tag: { backgroundColor: "#d5f7f1", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  tagText: { color: "#1a7670", fontWeight: "700", fontSize: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 10,
-    color: colors.navy,
-  },
-  btn: {
-    marginTop: 4,
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  btnDisabled: { opacity: 0.5 },
-  btnText: { color: "#fff", fontWeight: "700" },
-  error: { color: "#b91c1c", marginBottom: 8, marginTop: 4 },
-  done: { color: "#1a7670", fontWeight: "700", marginBottom: 8 },
-  signOut: {
-    borderWidth: 1,
-    borderColor: "#fca5a5",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  signOutText: { color: "#b91c1c", fontWeight: "700" },
+  btn: { marginTop: 4 },
+  error: { color: colors.danger, marginBottom: 8, marginTop: 4 },
+  done: { marginBottom: 10 },
 });

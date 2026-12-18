@@ -19,6 +19,9 @@ Operate mode for admin/patient booking tools; Persuade lightly on public marketi
 | Surface | `#FFFFFF` / `#EEF4F8` | Cards / page wash |
 | Type | Source Sans 3 | UI + display via `--font-source-sans` |
 | Logo | `/brand/livgastro-logo.png` | Header mark; do not recolor |
+| Teal dark (mobile) | `#1A7A6F` | Button fills, teal text, links, active tab in the mobile app; 5.2:1 with white (WCAG AA). Light Teal stays for tints and decoration |
+| Blue dark (mobile) | `#3168A5` | Online consultation pill text on `#E8F0FB` |
+| States (mobile) | warning `#8A5300` on `#FFF4DB`; danger `#B91C1C`; muted `#475569` on `#EEF2F6`; placeholder `#6B7280`; inactive tab `#616161` | All at least 4.5:1 |
 
 ## Patterns
 

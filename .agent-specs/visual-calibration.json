@@ -1,0 +1,14 @@
+{
+  "reviewers": {
+    "design-reviewer@claude/opus-5.5": {
+      "positive": {
+        "ok": true,
+        "at": "2026-12-18T10:10:00.270787Z"
+      },
+      "negative": {
+        "ok": true,
+        "at": "2026-12-18T10:10:03.438615Z"
+      }
+    }
+  }
+}

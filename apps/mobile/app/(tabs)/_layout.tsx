@@ -1,6 +1,8 @@
 import { Tabs } from "expo-router";
 import { tabIcon, tabLabel, useTabScreenOptions } from "../../src/components/tab-bar";
+import { BrandTitle } from "../../src/components/Brand";
 
+// Each section has one name: the header title and the tab label are its short name.
 export default function TabsLayout() {
   const screenOptions = useTabScreenOptions();
 
@@ -10,6 +12,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "LivGastro",
+          headerTitle: ({ tintColor }) => <BrandTitle tintColor={tintColor} />,
           tabBarLabel: tabLabel("Home"),
           tabBarIcon: tabIcon("home-outline", "home"),
         }}
@@ -17,7 +20,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="diabetes"
         options={{
-          title: "Diabetes Care",
+          title: "Diabetes",
           tabBarLabel: tabLabel("Diabetes"),
           tabBarIcon: tabIcon("water-outline", "water"),
         }}

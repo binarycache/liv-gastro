@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   api,
-  colors,
   Department,
   Doctor,
   Slot,
@@ -22,7 +13,11 @@ import {
   isConflict,
 } from "../src/lib/api";
 import { useAuth } from "../src/lib/auth";
+import { colors } from "../src/lib/theme";
 import { SlotPicker } from "../src/components/SlotPicker";
+import { DoctorAvatar } from "../src/components/DoctorCard";
+import { ConfirmSheet } from "../src/components/ConfirmSheet";
+import { Button, Text, TextInput } from "../src/components/ui";
 import { formatDayLabel, formatTimeLabel } from "../src/lib/slot-format";
 import { PHONE_HELP, REASON_MAX_LENGTH, cleanPhone } from "../src/lib/validate";
 
@@ -55,6 +50,7 @@ export default function BookScreen() {
     mode?: string;
   }>();
   const { token } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [doctorsLoad, setDoctorsLoad] = useState<DoctorsLoad | null>(null);
   const [doctorsTry, setDoctorsTry] = useState(0);
@@ -72,6 +68,8 @@ export default function BookScreen() {
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  // What the server answered to the booking, shown in the result sheet.
+  const [result, setResult] = useState<"confirmed" | "requested" | null>(null);
 
   const departmentId = params.department ?? "";
   const doctorsKey = `${departmentId}#${doctorsTry}`;
@@ -167,7 +165,24 @@ export default function BookScreen() {
   const slot = chosen && chosen.doctorId === doctorId ? chosen.slot : null;
   const needsConsent = mode === "video";
   const consentMissing = needsConsent && !consent;
-  const canBook = !!doctorId && !!slot && !submitting && !consentMissing;
+  // Signed out, the button always works: it opens the sign-in screen.
+  const blocked = !!token && (!doctorId || !slot || consentMissing);
+
+  // The line above the button says why it is off, or what will be booked.
+  const footerHint = !slot
+    ? "Pick a time to continue."
+    : consentMissing
+      ? "Tick the consent box above to book an online consultation."
+      : doctor
+        ? `${mode === "video" ? "Online consultation" : "Clinic visit"} with ${doctor.name} on ${formatDayLabel(
+            slot.date
+          )} at ${formatTimeLabel(slot.time)}`
+        : "";
+
+  function finish() {
+    setResult(null);
+    router.replace("/appointments");
+  }
 
   async function confirm() {
     if (!token) {
@@ -175,17 +190,8 @@ export default function BookScreen() {
       router.push("/login?next=back");
       return;
     }
-    if (!doctorId || !slot) {
-      Alert.alert("Pick a time", "Choose an open time first.");
-      return;
-    }
-    if (needsConsent && !consent) {
-      Alert.alert(
-        "Consent needed",
-        "Please tick the box to agree to an online consultation."
-      );
-      return;
-    }
+    // The button is off until a time is picked and, online, the consent is ticked.
+    if (!doctorId || !slot || consentMissing) return;
     const cleanedPhone = cleanPhone(phone);
     if (cleanedPhone === null) {
       setError(PHONE_HELP);
@@ -208,14 +214,7 @@ export default function BookScreen() {
         patientPhone: cleanedPhone,
       });
       // Say what the server answered: a visit the clinic still has to confirm is not "booked".
-      const confirmed = booked.status === "confirmed";
-      Alert.alert(
-        confirmed ? "Booked" : "Request sent",
-        confirmed
-          ? "Your appointment is confirmed."
-          : "Request sent. The clinic will confirm your visit.",
-        [{ text: "OK", onPress: () => router.replace("/appointments") }]
-      );
+      setResult(booked.status === "confirmed" ? "confirmed" : "requested");
     } catch (e) {
       if (isConflict(e)) {
         setChosen(null);
@@ -230,177 +229,202 @@ export default function BookScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Book your visit</Text>
-      {department ? (
-        <Text style={styles.lead}>In {department.name}</Text>
-      ) : (
-        <Text style={styles.lead}>Choose a doctor, a day and a free time.</Text>
-      )}
-
-      <Text style={styles.step}>1. Visit type</Text>
-      <View style={styles.modeRow}>
-        <Pressable
-          onPress={() => setMode("clinic")}
-          style={[styles.mode, mode === "clinic" && styles.modeActive]}
-        >
-          <Ionicons
-            name="business-outline"
-            size={18}
-            color={mode === "clinic" ? "#fff" : colors.navy}
-          />
-          <Text style={[styles.modeText, mode === "clinic" && styles.modeTextActive]}>
-            Clinic visit
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setMode("video")}
-          disabled={videoOff}
-          style={[styles.mode, mode === "video" && styles.modeActive, videoOff && styles.modeOff]}
-        >
-          <Ionicons
-            name="videocam-outline"
-            size={18}
-            color={mode === "video" ? "#fff" : colors.navy}
-          />
-          <Text style={[styles.modeText, mode === "video" && styles.modeTextActive]}>
-            Online consultation
-          </Text>
-        </Pressable>
-      </View>
-      {videoOff ? (
-        <Text style={styles.hint}>
-          Online consultations are not set up yet. Please book a clinic visit for now.
+    <View style={styles.screen}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.page}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          Book your visit
         </Text>
-      ) : null}
+        {department ? (
+          <Text style={styles.lead}>In {department.shortName || department.name}</Text>
+        ) : (
+          <Text style={styles.lead}>Choose a doctor, a day and a free time.</Text>
+        )}
 
-      <Text style={styles.step}>2. Doctor</Text>
-      {doctorsLoading ? (
-        <ActivityIndicator color={colors.teal} />
-      ) : doctorsError ? (
-        <View style={styles.state}>
-          <Text style={styles.error}>{doctorsError}</Text>
-          <Pressable style={styles.retry} onPress={() => setDoctorsTry((n) => n + 1)}>
-            <Text style={styles.retryText}>Try again</Text>
+        <Text style={styles.step} accessibilityRole="header">
+          1. Visit type
+        </Text>
+        <View style={styles.modeRow}>
+          <Pressable
+            onPress={() => setMode("clinic")}
+            style={[styles.mode, mode === "clinic" && styles.selected]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mode === "clinic" }}
+          >
+            <Ionicons
+              name="business-outline"
+              size={18}
+              color={mode === "clinic" ? "#FFFFFF" : colors.navy}
+            />
+            <Text style={[styles.modeText, mode === "clinic" && styles.selectedText]}>
+              Clinic visit
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setMode("video")}
+            disabled={videoOff}
+            style={[styles.mode, mode === "video" && styles.selected, videoOff && styles.modeOff]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mode === "video", disabled: videoOff }}
+          >
+            <Ionicons
+              name="videocam-outline"
+              size={18}
+              color={mode === "video" ? "#FFFFFF" : colors.navy}
+            />
+            <Text style={[styles.modeText, mode === "video" && styles.selectedText]}>
+              Online consultation
+            </Text>
           </Pressable>
         </View>
-      ) : doctors.length === 0 ? (
-        <Text style={styles.muted}>No doctor is listed for this section yet.</Text>
-      ) : (
-        doctors.map((d) => {
-          const active = d.id === doctorId;
-          return (
-            <Pressable
-              key={d.id}
-              onPress={() => setDoctorId(d.id)}
-              style={[styles.doctor, active && styles.doctorActive]}
-            >
-              <View style={styles.doctorBody}>
-                <Text style={styles.doctorName}>{d.name}</Text>
-                <Text style={styles.doctorMeta}>{d.specialty}</Text>
-                <Text style={styles.doctorFee}>{formatInr(d.fee)} / visit</Text>
-              </View>
-              {active ? (
-                <Ionicons name="checkmark-circle" size={22} color={colors.teal} />
-              ) : null}
-            </Pressable>
-          );
-        })
-      )}
-
-      <Text style={styles.step}>3. Date and time</Text>
-      {doctorId ? (
-        <SlotPicker
-          slots={slots}
-          loading={slotsLoading}
-          error={slotsError}
-          selectedSlotId={slot?.id ?? null}
-          onSelect={(picked) => setChosen({ doctorId, slot: picked })}
-          onRetry={reloadSlots}
-          emptyText="This doctor has no open times right now. Please check back soon."
-        />
-      ) : (
-        <Text style={styles.muted}>Pick a doctor to see their open times.</Text>
-      )}
-
-      {slot ? (
-        <Text style={styles.chosen}>
-          Chosen: {formatDayLabel(slot.date)} at {formatTimeLabel(slot.time)}
-        </Text>
-      ) : null}
-
-      <Text style={styles.step}>4. Your details</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Phone (optional)"
-        placeholderTextColor="#94a3b8"
-        value={phone}
-        onChangeText={setPhone}
-        maxLength={20}
-        keyboardType="phone-pad"
-      />
-      <TextInput
-        style={[styles.input, styles.area]}
-        placeholder="Reason for visit (optional)"
-        placeholderTextColor="#94a3b8"
-        value={reason}
-        onChangeText={setReason}
-        maxLength={REASON_MAX_LENGTH}
-        multiline
-      />
-
-      {needsConsent ? (
-        <Pressable
-          style={styles.consentRow}
-          onPress={() => setConsent((v) => !v)}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: consent }}
-        >
-          <View style={[styles.checkbox, consent && styles.checkboxOn]}>
-            {consent ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
-          </View>
-          <Text style={styles.consentText}>{CONSENT_TEXT}</Text>
-        </Pressable>
-      ) : null}
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <Pressable
-        style={[styles.btn, !canBook && styles.btnDisabled]}
-        onPress={confirm}
-        disabled={submitting || (!!token && consentMissing)}
-      >
-        {submitting ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.btnText}>
-            {token ? "Confirm booking" : "Sign in to book"}
+        {videoOff ? (
+          <Text style={styles.hint}>
+            Online consultations are not set up yet. Please book a clinic visit for now.
           </Text>
+        ) : null}
+
+        <Text style={styles.step} accessibilityRole="header">
+          2. Doctor
+        </Text>
+        {doctorsLoading ? (
+          <ActivityIndicator color={colors.tealDark} />
+        ) : doctorsError ? (
+          <View style={styles.state}>
+            <Text style={styles.error}>{doctorsError}</Text>
+            <Button label="Try again" onPress={() => setDoctorsTry((n) => n + 1)} />
+          </View>
+        ) : doctors.length === 0 ? (
+          <Text style={styles.muted}>No doctor is listed for this section yet.</Text>
+        ) : (
+          doctors.map((d) => {
+            const active = d.id === doctorId;
+            return (
+              <Pressable
+                key={d.id}
+                onPress={() => setDoctorId(d.id)}
+                style={[styles.doctor, active && styles.doctorActive]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <DoctorAvatar doctor={d} size={48} />
+                <View style={styles.doctorBody}>
+                  <Text style={styles.doctorName}>{d.name}</Text>
+                  <Text style={styles.doctorMeta}>{d.specialty}</Text>
+                  <Text style={styles.doctorFee}>{formatInr(d.fee)} / visit</Text>
+                </View>
+                {active ? (
+                  <Ionicons name="checkmark-circle" size={24} color={colors.navy} />
+                ) : null}
+              </Pressable>
+            );
+          })
         )}
-      </Pressable>
-      {needsConsent && !consent ? (
-        <Text style={styles.hint}>
-          Tick the consent box above to book an online consultation.
+
+        <Text style={styles.step} accessibilityRole="header">
+          3. Date and time
         </Text>
-      ) : null}
-      {doctor && slot ? (
-        <Text style={styles.summary}>
-          {mode === "video" ? "Online consultation" : "Clinic visit"} with {doctor.name} on{" "}
-          {formatDayLabel(slot.date)} at {formatTimeLabel(slot.time)}
+        {doctorId ? (
+          <SlotPicker
+            slots={slots}
+            loading={slotsLoading}
+            error={slotsError}
+            selectedSlotId={slot?.id ?? null}
+            onSelect={(picked) => setChosen({ doctorId, slot: picked })}
+            onRetry={reloadSlots}
+            emptyText="This doctor has no open times right now. Please check back soon."
+          />
+        ) : (
+          <Text style={styles.muted}>Pick a doctor to see their open times.</Text>
+        )}
+
+        {slot ? (
+          <Text style={styles.chosen}>
+            Chosen: {formatDayLabel(slot.date)} at {formatTimeLabel(slot.time)}
+          </Text>
+        ) : null}
+
+        <Text style={styles.step} accessibilityRole="header">
+          4. Your details
         </Text>
-      ) : null}
-    </ScrollView>
+        <TextInput
+          placeholder="Phone (optional)"
+          value={phone}
+          onChangeText={setPhone}
+          maxLength={20}
+          keyboardType="phone-pad"
+        />
+        <TextInput
+          style={styles.area}
+          placeholder="Reason for visit (optional)"
+          value={reason}
+          onChangeText={setReason}
+          maxLength={REASON_MAX_LENGTH}
+          multiline
+        />
+
+        {needsConsent ? (
+          <Pressable
+            style={styles.consentRow}
+            onPress={() => setConsent((v) => !v)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: consent }}
+          >
+            <View style={[styles.checkbox, consent && styles.checkboxOn]}>
+              {consent ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+            </View>
+            <Text style={styles.consentText}>{CONSENT_TEXT}</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+        {error ? (
+          <Text style={styles.footerError} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : footerHint ? (
+          <Text style={styles.footerHint} accessibilityLiveRegion="polite">
+            {footerHint}
+          </Text>
+        ) : null}
+        <Button
+          label={token ? "Confirm booking" : "Sign in to book"}
+          onPress={confirm}
+          disabled={blocked}
+          loading={submitting}
+        />
+      </View>
+
+      <ConfirmSheet
+        visible={result !== null}
+        icon="checkmark-circle-outline"
+        tone="success"
+        title={result === "confirmed" ? "Booked" : "Request sent"}
+        message={
+          result === "confirmed"
+            ? "Your appointment is confirmed."
+            : "The clinic will confirm your visit."
+        }
+        actions={[{ label: "OK", onPress: finish }]}
+        onClose={finish}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 44, backgroundColor: colors.bg },
-  title: { fontSize: 22, fontWeight: "800", color: colors.navy },
-  lead: { marginTop: 6, color: colors.body },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  scroll: { flex: 1 },
+  page: { padding: 20, paddingBottom: 24 },
+  title: { fontSize: 24, fontWeight: "800", color: colors.navy },
+  lead: { marginTop: 6, color: colors.body, fontSize: 16 },
   step: {
     marginTop: 22,
     marginBottom: 10,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "800",
     color: colors.navy,
   },
@@ -412,84 +436,69 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
     borderRadius: 12,
-    paddingVertical: 13,
+    paddingHorizontal: 8,
+    minHeight: 48,
   },
-  modeActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  modeText: { color: colors.navy, fontWeight: "700", fontSize: 14 },
-  modeTextActive: { color: "#fff" },
+  modeText: { color: colors.navy, fontWeight: "700", fontSize: 15 },
   modeOff: { opacity: 0.45 },
+  // The one selected look of every chip in the app: navy with white text.
+  selected: { backgroundColor: colors.navy, borderColor: colors.navy },
+  selectedText: { color: "#FFFFFF" },
   doctor: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.border,
     borderRadius: 14,
-    padding: 14,
+    padding: 13,
     marginBottom: 10,
   },
-  doctorActive: { borderColor: colors.teal, backgroundColor: "#f2fffd" },
+  doctorActive: { borderColor: colors.navy },
   doctorBody: { flex: 1 },
-  doctorName: { fontWeight: "800", color: colors.navy, fontSize: 15 },
-  doctorMeta: { marginTop: 3, color: colors.body, fontSize: 13 },
-  doctorFee: { marginTop: 6, color: colors.teal, fontWeight: "700", fontSize: 13 },
-  chosen: { marginTop: 12, color: colors.navy, fontWeight: "700" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 10,
-    color: colors.navy,
-  },
-  area: { minHeight: 84, textAlignVertical: "top" },
+  doctorName: { fontWeight: "800", color: colors.navy, fontSize: 16 },
+  doctorMeta: { marginTop: 2, color: colors.body, fontSize: 14 },
+  doctorFee: { marginTop: 4, color: colors.tealDark, fontWeight: "700", fontSize: 14 },
+  chosen: { marginTop: 14, color: colors.navy, fontWeight: "700", fontSize: 15 },
+  area: { minHeight: 88, textAlignVertical: "top" },
   consentRow: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 10,
-    backgroundColor: "#fff",
+    gap: 12,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.border,
     borderRadius: 12,
     padding: 14,
     marginTop: 4,
   },
   checkbox: {
-    width: 22,
-    height: 22,
+    width: 24,
+    height: 24,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#94a3b8",
+    borderColor: colors.slate,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 1,
   },
-  checkboxOn: { backgroundColor: colors.teal, borderColor: colors.teal },
-  consentText: { flex: 1, color: colors.navy, lineHeight: 20 },
-  btn: {
-    marginTop: 18,
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingVertical: 15,
-    alignItems: "center",
+  checkboxOn: { backgroundColor: colors.navy, borderColor: colors.navy },
+  consentText: { flex: 1, color: colors.navy, lineHeight: 21, fontSize: 15 },
+  hint: { marginTop: 8, color: colors.body, fontSize: 14 },
+  footer: {
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    gap: 8,
   },
-  btnDisabled: { opacity: 0.5 },
-  btnText: { color: "#fff", fontWeight: "800", fontSize: 15 },
-  hint: { marginTop: 8, color: colors.body, textAlign: "center", fontSize: 13 },
-  summary: { marginTop: 12, color: colors.body, textAlign: "center", fontSize: 13 },
+  footerHint: { color: colors.body, textAlign: "center", fontSize: 14, lineHeight: 19 },
+  footerError: { color: colors.danger, textAlign: "center", fontSize: 14, lineHeight: 19 },
   state: { alignItems: "flex-start", gap: 10 },
-  retry: {
-    backgroundColor: colors.teal,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  retryText: { color: "#fff", fontWeight: "700" },
   muted: { color: colors.body },
-  error: { color: "#b91c1c", marginTop: 10 },
+  error: { color: colors.danger, marginTop: 10 },
 });

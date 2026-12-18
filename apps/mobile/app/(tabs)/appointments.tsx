@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   api,
   Appointment,
-  colors,
   Department,
   Doctor,
   Slot,
@@ -23,8 +21,12 @@ import {
   isConflict,
 } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth";
+import { colors } from "../../src/lib/theme";
 import { SlotPicker } from "../../src/components/SlotPicker";
 import { ClinicSummary } from "../../src/components/ClinicSummary";
+import { ConfirmSheet } from "../../src/components/ConfirmSheet";
+import { VisitCard, visitText } from "../../src/components/VisitCard";
+import { Button, EmptyState, Overline, Text } from "../../src/components/ui";
 import {
   formatClinicTime,
   formatDayLabel,
@@ -32,7 +34,7 @@ import {
   formatTimeLabel,
   isSlotPast,
 } from "../../src/lib/slot-format";
-import { LIVE, isCurrent, joinState, statusLabel } from "../../src/lib/visits";
+import { LIVE, isCurrent, joinState } from "../../src/lib/visits";
 
 /** A live visit whose time has not passed yet: it can still be moved or cancelled. */
 function isUpcoming(a: Appointment): boolean {
@@ -59,6 +61,7 @@ function split(
 
 export default function AppointmentsScreen() {
   const { token, user, logout } = useAuth();
+  const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Appointment[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -67,6 +70,8 @@ export default function AppointmentsScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   // The clock the Join button follows: it switches on by itself when the room opens.
   const [now, setNow] = useState(() => Date.now());
+  // The visit the patient asked to cancel, while the confirm sheet is up.
+  const [cancelling, setCancelling] = useState<Appointment | null>(null);
 
   // The reschedule sheet: the visit being moved and that doctor's free times.
   const [moving, setMoving] = useState<Appointment | null>(null);
@@ -111,7 +116,8 @@ export default function AppointmentsScreen() {
   const sectionName = useCallback(
     (id?: string | null) => {
       if (!id) return null;
-      return departments.find((d) => d.id === id)?.name ?? null;
+      const section = departments.find((d) => d.id === id);
+      return section ? section.shortName || section.name : null;
     },
     [departments]
   );
@@ -139,15 +145,10 @@ export default function AppointmentsScreen() {
     }
   }
 
-  function askCancel(a: Appointment) {
-    Alert.alert(
-      "Cancel this visit?",
-      `${doctorName(a.doctorId)} on ${describeWhen(a)}. This cannot be undone.`,
-      [
-        { text: "Keep it", style: "cancel" },
-        { text: "Cancel visit", style: "destructive", onPress: () => cancel(a) },
-      ]
-    );
+  function confirmCancel() {
+    const a = cancelling;
+    setCancelling(null);
+    if (a) cancel(a);
   }
 
   const loadMoveSlots = useCallback(async (doctorId: string) => {
@@ -206,11 +207,13 @@ export default function AppointmentsScreen() {
   if (!token) {
     return (
       <View style={styles.center}>
-        <Text style={styles.title}>Your appointments</Text>
-        <Text style={styles.lead}>Sign in to review upcoming and past visits.</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/login")}>
-          <Text style={styles.btnText}>Sign in</Text>
-        </Pressable>
+        <EmptyState
+          icon="calendar-outline"
+          title="Your appointments"
+          message="Sign in to review upcoming and past visits."
+          action={{ label: "Sign in", onPress: () => router.push("/login") }}
+          style={styles.centerCard}
+        />
       </View>
     );
   }
@@ -222,67 +225,52 @@ export default function AppointmentsScreen() {
     const section = sectionName(a.departmentId);
     const busy = busyId === a.id;
     return (
-      <View key={a.id} style={styles.card}>
-        <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>{doctorName(a.doctorId)}</Text>
-          <View style={[styles.badge, video ? styles.badgeVideo : styles.badgeClinic]}>
-            <Text style={[styles.badgeText, video ? styles.badgeTextVideo : styles.badgeTextClinic]}>
-              {video ? "Online consultation" : "Clinic"}
-            </Text>
-          </View>
-        </View>
-        {section ? <Text style={styles.meta}>{section}</Text> : null}
-        <Text style={styles.when}>{describeWhen(a)}</Text>
-        {a.reason ? <Text style={styles.meta}>{a.reason}</Text> : null}
-        <View style={styles.statusRow}>
-          <View style={[styles.badge, styles.badgeStatus]}>
-            <Text style={[styles.badgeText, styles.badgeTextStatus]}>
-              {statusLabel(a.status)}
-            </Text>
-          </View>
-        </View>
+      <VisitCard
+        key={a.id}
+        title={doctorName(a.doctorId)}
+        mode={a.mode}
+        when={describeWhen(a)}
+        status={a.status}
+      >
+        {section ? <Text style={visitText.meta}>{section}</Text> : null}
+        {a.reason ? <Text style={visitText.meta}>{a.reason}</Text> : null}
 
         {join === "early" || join === "open" ? (
-          <Pressable
-            style={[styles.joinBtn, join === "early" && styles.btnDisabled]}
+          <Button
+            label="Join consultation"
+            icon="videocam-outline"
+            detail={
+              join === "open"
+                ? "Open now"
+                : a.videoOpensAt
+                  ? `Opens at ${formatClinicTime(a.videoOpensAt)}`
+                  : "Opens before the visit"
+            }
             disabled={join === "early"}
             onPress={() => router.push(`/consult/${a.id}`)}
-          >
-            <Ionicons name="videocam-outline" size={16} color="#fff" />
-            <View>
-              <Text style={styles.joinText}>Join consultation</Text>
-              <Text style={styles.joinHint}>
-                {join === "open"
-                  ? "Open now"
-                  : a.videoOpensAt
-                    ? `Opens at ${formatClinicTime(a.videoOpensAt)}`
-                    : "Opens before the visit"}
-              </Text>
-            </View>
-          </Pressable>
+            style={styles.join}
+          />
         ) : null}
 
         {upcomingCard ? (
           <View style={styles.actions}>
-            <Pressable
-              style={[styles.actionBtn, busy && styles.btnDisabled]}
+            <Button
+              label="Reschedule"
+              variant="secondary"
               onPress={() => openReschedule(a)}
               disabled={busy}
-            >
-              <Text style={styles.actionText}>Reschedule</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.actionBtn, styles.actionDanger, busy && styles.btnDisabled]}
-              onPress={() => askCancel(a)}
+              style={styles.action}
+            />
+            <Button
+              label={busy ? "Cancelling..." : "Cancel"}
+              variant="dangerOutline"
+              onPress={() => setCancelling(a)}
               disabled={busy}
-            >
-              <Text style={[styles.actionText, styles.actionDangerText]}>
-                {busy ? "Cancelling..." : "Cancel"}
-              </Text>
-            </Pressable>
+              style={styles.action}
+            />
           </View>
         ) : null}
-      </View>
+      </VisitCard>
     );
   }
 
@@ -290,55 +278,80 @@ export default function AppointmentsScreen() {
     <>
       <ScrollView
         contentContainerStyle={styles.page}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} colors={[colors.tealDark]} />}
       >
-        <View style={styles.headerRow}>
-          <Text style={styles.hello}>Hi, {user?.name?.split(" ")[0]}</Text>
-          <Pressable onPress={logout}>
-            <Text style={styles.logout}>Log out</Text>
-          </Pressable>
-        </View>
+        <Text style={styles.hello} accessibilityRole="header">
+          Hi, {user?.name?.split(" ")[0]}
+        </Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {loading && items.length === 0 && <ActivityIndicator color={colors.teal} />}
+        {loading && items.length === 0 && <ActivityIndicator color={colors.tealDark} />}
 
         {isAdmin ? <ClinicSummary items={items} now={now} /> : null}
 
         {!isAdmin && items.length === 0 && !loading ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No appointments yet</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/doctors")}>
-              <Text style={styles.btnText}>Find a doctor</Text>
-            </Pressable>
-          </View>
+          <EmptyState
+            icon="calendar-outline"
+            title="No appointments yet"
+            message="When you book a visit with one of our doctors, it shows here."
+            action={{ label: "Find a doctor", onPress: () => router.push("/doctors") }}
+          />
         ) : null}
 
         {!isAdmin && upcoming.length > 0 ? (
           <>
-            <Text style={styles.groupTitle}>Upcoming</Text>
+            <Overline>Upcoming</Overline>
             {upcoming.map(renderCard)}
           </>
         ) : null}
 
         {!isAdmin && past.length > 0 ? (
           <>
-            <Text style={styles.groupTitle}>Past</Text>
+            <Overline>Past</Overline>
             {past.map(renderCard)}
           </>
         ) : null}
+
+        <Button label="Sign out" variant="dangerOutline" onPress={logout} style={styles.signOut} />
       </ScrollView>
+
+      <ConfirmSheet
+        visible={!!cancelling}
+        icon="alert-circle-outline"
+        tone="danger"
+        title="Cancel this visit?"
+        message={
+          cancelling
+            ? `${doctorName(cancelling.doctorId)} on ${describeWhen(cancelling)}. This cannot be undone.`
+            : undefined
+        }
+        actions={[
+          { label: "Cancel visit", variant: "danger", onPress: confirmCancel },
+          { label: "Keep it", variant: "secondary", onPress: () => setCancelling(null) },
+        ]}
+        onClose={() => setCancelling(null)}
+      />
 
       <Modal
         visible={!!moving}
         animationType="slide"
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={closeReschedule}
       >
         <View style={styles.sheetBackdrop}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>Move your visit</Text>
-              <Pressable onPress={closeReschedule} hitSlop={10}>
-                <Ionicons name="close" size={22} color={colors.navy} />
+              <Text style={styles.sheetTitle} accessibilityRole="header">
+                Move your visit
+              </Text>
+              <Pressable
+                onPress={closeReschedule}
+                style={styles.close}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={24} color={colors.navy} />
               </Pressable>
             </View>
             {moving ? (
@@ -347,7 +360,11 @@ export default function AppointmentsScreen() {
                 free time.
               </Text>
             ) : null}
-            <ScrollView style={styles.sheetBody} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              style={styles.sheetBody}
+              contentContainerStyle={styles.sheetBodyContent}
+              keyboardShouldPersistTaps="handled"
+            >
               <SlotPicker
                 slots={slots}
                 loading={slotsLoading}
@@ -365,17 +382,15 @@ export default function AppointmentsScreen() {
                 </Text>
               ) : null}
             </ScrollView>
-            <Pressable
-              style={[styles.btn, (!newSlot || saving) && styles.btnDisabled]}
+            <Button
+              label="Move visit"
               onPress={saveReschedule}
-              disabled={!newSlot || saving}
-            >
-              {saving ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.btnText}>Move visit</Text>
-              )}
-            </Pressable>
+              disabled={!newSlot}
+              loading={saving}
+            />
+            {!newSlot && !slotsLoading && slots.length > 0 ? (
+              <Text style={styles.sheetHint}>Pick a time to continue.</Text>
+            ) : null}
           </View>
         </View>
       </Modal>
@@ -385,118 +400,44 @@ export default function AppointmentsScreen() {
 
 const styles = StyleSheet.create({
   page: { padding: 20, paddingBottom: 40 },
-  center: { flex: 1, justifyContent: "center", padding: 24, alignItems: "center" },
-  title: { fontSize: 22, fontWeight: "800", color: colors.navy },
-  lead: { marginTop: 8, color: colors.body, textAlign: "center" },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  hello: { fontSize: 18, fontWeight: "800", color: colors.navy },
-  logout: { color: colors.body, fontWeight: "600" },
-  groupTitle: {
-    marginTop: 6,
-    marginBottom: 10,
-    fontSize: 13,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: colors.teal,
-  },
-  empty: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 24,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  emptyTitle: { fontWeight: "700", color: colors.navy, marginBottom: 14 },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  cardHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  cardTitle: { flex: 1, fontWeight: "800", color: colors.navy, fontSize: 15 },
-  meta: { marginTop: 4, color: colors.body, fontSize: 13 },
-  when: { marginTop: 6, color: colors.navy, fontWeight: "700" },
-  statusRow: { flexDirection: "row", marginTop: 10 },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  badgeClinic: { backgroundColor: "#e8f0fb" },
-  badgeVideo: { backgroundColor: "#ede7fb" },
-  badgeStatus: { backgroundColor: "#d5f7f1" },
-  badgeText: { fontWeight: "700", fontSize: 12 },
-  badgeTextClinic: { color: "#2a5a94" },
-  badgeTextVideo: { color: "#5b3fa8" },
-  badgeTextStatus: { color: "#1a7670", textTransform: "capitalize" },
-  joinBtn: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: colors.blue,
-    borderRadius: 10,
-    paddingVertical: 11,
-  },
-  joinText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  joinHint: { color: "rgba(255,255,255,0.85)", fontSize: 11, marginTop: 1 },
+  center: { flex: 1, justifyContent: "center", padding: 20 },
+  centerCard: { alignSelf: "stretch" },
+  hello: { fontSize: 20, fontWeight: "800", color: colors.navy, marginBottom: 12 },
+  join: { marginTop: 12 },
   actions: { flexDirection: "row", gap: 10, marginTop: 12 },
-  actionBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 10,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  actionDanger: { borderColor: "#fca5a5" },
-  actionText: { color: colors.navy, fontWeight: "700" },
-  actionDangerText: { color: "#b91c1c" },
-  btn: {
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  btnDisabled: { opacity: 0.5 },
-  btnText: { color: "#fff", fontWeight: "700" },
-  error: { color: "#b91c1c", marginBottom: 8, marginTop: 8 },
-  chosen: { marginTop: 12, color: colors.navy, fontWeight: "700" },
+  action: { flex: 1 },
+  signOut: { marginTop: 20 },
+  error: { color: colors.danger, marginBottom: 8, marginTop: 8 },
+  chosen: { marginTop: 14, color: colors.navy, fontWeight: "700", fontSize: 15 },
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,44,93,0.35)",
+    backgroundColor: "rgba(0, 20, 45, 0.55)",
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: colors.bg,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 20,
-    maxHeight: "85%",
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    maxHeight: "88%",
   },
   sheetHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  sheetTitle: { fontSize: 18, fontWeight: "800", color: colors.navy },
-  sheetLead: { marginTop: 8, color: colors.body, lineHeight: 20 },
-  sheetBody: { marginTop: 14, marginBottom: 8 },
+  sheetTitle: { fontSize: 20, fontWeight: "800", color: colors.navy },
+  close: {
+    width: 48,
+    height: 48,
+    marginRight: -12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sheetLead: { color: colors.body, lineHeight: 22, fontSize: 15 },
+  // Full width, so the day strip can scroll to the sheet's edges.
+  sheetBody: { marginTop: 14, marginBottom: 12, marginHorizontal: -20 },
+  sheetBodyContent: { paddingHorizontal: 20 },
+  sheetHint: { marginTop: 8, color: colors.body, textAlign: "center", fontSize: 14 },
 });

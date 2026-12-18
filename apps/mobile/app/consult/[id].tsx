@@ -5,16 +5,17 @@ import {
   Linking,
   PermissionsAndroid,
   Platform,
-  Pressable,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { ApiError, ConsultPass, api, colors, errorText } from "../../src/lib/api";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ApiError, ConsultPass, api, errorText } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth";
+import { colors } from "../../src/lib/theme";
 import { formatClinicTime } from "../../src/lib/slot-format";
+import { Button, Text } from "../../src/components/ui";
 
 type Stage =
   | { kind: "prejoin" }
@@ -220,9 +221,7 @@ export default function ConsultScreen() {
       <Centered>
         <Text style={styles.title}>Sign in to join</Text>
         <Text style={styles.message}>Sign in with the account you booked with.</Text>
-        <Pressable style={styles.btn} onPress={() => router.push("/login")}>
-          <Text style={styles.btnText}>Sign in</Text>
-        </Pressable>
+        <Button label="Sign in" onPress={() => router.push("/login")} style={styles.wide} />
       </Centered>
     );
   }
@@ -269,7 +268,6 @@ export default function ConsultScreen() {
   if (stage.kind === "prejoin") {
     return (
       <Centered>
-        <Stack.Screen options={{ title: "Online consultation" }} />
         <Ionicons name="videocam-outline" size={44} color={colors.navy} />
         <Text style={styles.kicker}>Online consultation</Text>
         <Text style={styles.title}>{who.name}</Text>
@@ -279,12 +277,12 @@ export default function ConsultScreen() {
         <Text style={styles.message}>
           Your camera and microphone start when you join. Tap the button when you are ready.
         </Text>
-        <Pressable style={styles.btn} onPress={start} accessibilityRole="button">
-          <Text style={styles.btnText}>Join consultation</Text>
-        </Pressable>
-        <Pressable style={styles.linkBtn} onPress={leave}>
-          <Text style={styles.linkText}>{isDoctor ? "Back to today" : "Back to appointments"}</Text>
-        </Pressable>
+        <Button label="Join consultation" icon="videocam-outline" onPress={start} style={styles.wide} />
+        <Button
+          label={isDoctor ? "Back to today" : "Back to appointments"}
+          variant="link"
+          onPress={leave}
+        />
       </Centered>
     );
   }
@@ -301,14 +299,13 @@ export default function ConsultScreen() {
             ? "The connection was lost. You can rejoin the consultation."
             : "The consultation window has closed."}
         </Text>
-        {open ? (
-          <Pressable style={styles.btn} onPress={start} accessibilityRole="button">
-            <Text style={styles.btnText}>Rejoin</Text>
-          </Pressable>
-        ) : null}
-        <Pressable style={open ? styles.linkBtn : styles.btn} onPress={leave}>
-          <Text style={open ? styles.linkText : styles.btnText}>Back</Text>
-        </Pressable>
+        {open ? <Button label="Rejoin" onPress={start} style={styles.wide} /> : null}
+        <Button
+          label="Back"
+          variant={open ? "link" : "primary"}
+          onPress={leave}
+          style={open ? undefined : styles.wide}
+        />
       </Centered>
     );
   }
@@ -322,15 +319,13 @@ export default function ConsultScreen() {
           LivGastro needs your camera and microphone so you and your {isDoctor ? "patient" : "doctor"} can see and hear each
           other. Allow them in your phone's settings, then come back here.
         </Text>
-        <Pressable style={styles.btn} onPress={() => Linking.openSettings()}>
-          <Text style={styles.btnText}>Open settings</Text>
-        </Pressable>
-        <Pressable style={styles.linkBtn} onPress={start}>
-          <Text style={styles.linkText}>Try again</Text>
-        </Pressable>
-        <Pressable style={styles.linkBtn} onPress={leave}>
-          <Text style={styles.linkText}>{isDoctor ? "Back to today" : "Back to appointments"}</Text>
-        </Pressable>
+        <Button label="Open settings" onPress={() => Linking.openSettings()} style={styles.wide} />
+        <Button label="Try again" variant="link" onPress={start} />
+        <Button
+          label={isDoctor ? "Back to today" : "Back to appointments"}
+          variant="link"
+          onPress={leave}
+        />
       </Centered>
     );
   }
@@ -349,14 +344,25 @@ export default function ConsultScreen() {
 
   return (
     <Centered>
-      <ActivityIndicator color={colors.teal} size="large" />
+      <ActivityIndicator color={colors.tealDark} size="large" />
       <Text style={styles.message}>Getting your consultation ready...</Text>
     </Centered>
   );
 }
 
+/**
+ * Every screen of the consultation except the call itself: centred, under the
+ * navy header. The call hides the header, so each of these shows it again (a
+ * dropped call must not leave the light status bar on a light screen).
+ */
 function Centered({ children }: { children: React.ReactNode }) {
-  return <View style={styles.center}>{children}</View>;
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.center, { paddingBottom: 28 + insets.bottom }]}>
+      <Stack.Screen options={{ headerShown: true, title: "Online consultation" }} />
+      {children}
+    </View>
+  );
 }
 
 function Problem({
@@ -377,14 +383,13 @@ function Problem({
       <Ionicons name="alert-circle-outline" size={44} color={colors.navy} />
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.message}>{message}</Text>
-      {onRetry ? (
-        <Pressable style={styles.btn} onPress={onRetry}>
-          <Text style={styles.btnText}>Try again</Text>
-        </Pressable>
-      ) : null}
-      <Pressable style={onRetry ? styles.linkBtn : styles.btn} onPress={onBack}>
-        <Text style={onRetry ? styles.linkText : styles.btnText}>{backLabel}</Text>
-      </Pressable>
+      {onRetry ? <Button label="Try again" onPress={onRetry} style={styles.wide} /> : null}
+      <Button
+        label={backLabel}
+        variant={onRetry ? "link" : "primary"}
+        onPress={onBack}
+        style={onRetry ? undefined : styles.wide}
+      />
     </Centered>
   );
 }
@@ -397,18 +402,8 @@ const styles = StyleSheet.create({
     padding: 28,
     gap: 12,
   },
-  kicker: { color: colors.teal, fontWeight: "800", textTransform: "uppercase", fontSize: 12, letterSpacing: 1 },
-  title: { fontSize: 20, fontWeight: "800", color: colors.navy, textAlign: "center" },
-  message: { color: colors.body, textAlign: "center", lineHeight: 21 },
-  btn: {
-    marginTop: 6,
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingHorizontal: 22,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  btnText: { color: "#fff", fontWeight: "700" },
-  linkBtn: { paddingVertical: 8 },
-  linkText: { color: colors.blue, fontWeight: "700" },
+  kicker: { color: colors.tealDark, fontWeight: "800", textTransform: "uppercase", fontSize: 13, letterSpacing: 1 },
+  title: { fontSize: 22, fontWeight: "800", color: colors.navy, textAlign: "center" },
+  message: { color: colors.body, textAlign: "center", lineHeight: 22, fontSize: 16 },
+  wide: { marginTop: 6, alignSelf: "stretch" },
 });

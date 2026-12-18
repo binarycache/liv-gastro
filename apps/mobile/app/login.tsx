@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  Pressable,
-  ActivityIndicator,
-} from "react-native";
+import { View, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../src/lib/auth";
-import { MobileUser, colors, errorText } from "../src/lib/api";
+import { MobileUser, errorText } from "../src/lib/api";
+import { colors } from "../src/lib/theme";
+import { Button, Text, TextInput } from "../src/components/ui";
 
 export default function LoginScreen() {
   const { login, user } = useAuth();
@@ -49,36 +44,31 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.page}>
-      <Text style={styles.title}>Welcome back</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        Welcome back
+      </Text>
       <Text style={styles.lead}>Patients and doctors sign in here.</Text>
       <TextInput
-        style={styles.input}
         autoCapitalize="none"
         keyboardType="email-address"
         placeholder="Email"
-        placeholderTextColor="#94a3b8"
         value={email}
         onChangeText={setEmail}
       />
       <TextInput
-        style={styles.input}
         secureTextEntry
         placeholder="Password"
-        placeholderTextColor="#94a3b8"
         value={password}
         onChangeText={setPassword}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable style={styles.btn} onPress={submit} disabled={busy}>
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.btnText}>Sign in</Text>
-        )}
-      </Pressable>
-      <Pressable onPress={() => router.push(next === "back" ? "/register?next=back" : "/register")}>
-        <Text style={styles.link}>New patient? Create an account</Text>
-      </Pressable>
+      <Button label="Sign in" onPress={submit} loading={busy} style={styles.btn} />
+      <Button
+        label="New patient? Create an account"
+        variant="link"
+        onPress={() => router.push(next === "back" ? "/register?next=back" : "/register")}
+        style={styles.link}
+      />
     </View>
   );
 }
@@ -86,30 +76,8 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, padding: 20, backgroundColor: colors.bg },
   title: { fontSize: 24, fontWeight: "800", color: colors.navy },
-  lead: { marginTop: 6, marginBottom: 18, color: colors.body },
-  input: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 10,
-    color: colors.navy,
-  },
-  btn: {
-    marginTop: 8,
-    backgroundColor: colors.teal,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  btnText: { color: "#fff", fontWeight: "800" },
-  link: {
-    marginTop: 18,
-    textAlign: "center",
-    color: colors.teal,
-    fontWeight: "700",
-  },
-  error: { color: "#b91c1c", marginBottom: 8 },
+  lead: { marginTop: 6, marginBottom: 18, color: colors.body, fontSize: 16 },
+  btn: { marginTop: 8 },
+  link: { marginTop: 10 },
+  error: { color: colors.danger, marginBottom: 8 },
 });
