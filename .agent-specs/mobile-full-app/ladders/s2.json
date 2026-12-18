@@ -54,26 +54,6 @@
       ]
     },
     {
-      "id": "s2.c4",
-      "title": "The video consult screen",
-      "kind": "behavior",
-      "bug": false,
-      "ui": true,
-      "uiPaths": [
-        "apps/mobile/app/**"
-      ],
-      "seam": "The Join button and the call screen on the emulator",
-      "risk": "R2",
-      "checks": [
-        "verify",
-        "G3.review"
-      ],
-      "checksWhy": "Adds native WebRTC dependencies and camera and microphone permissions; one review by another model, and a run on the emulator (the not-set-up message without keys)",
-      "surface": [
-        "mobile"
-      ]
-    },
-    {
       "id": "s2.c5",
       "title": "Both booking choices visible at once; online consultation wording",
       "kind": "behavior",
@@ -89,6 +69,26 @@
         "verify"
       ],
       "checksWhy": "Copy and layout only on screens built in s2.c2 and s2.c3; someone opens each section on the emulator and sees both buttons without scrolling",
+      "surface": [
+        "mobile"
+      ]
+    },
+    {
+      "id": "s2.c4",
+      "title": "The video consult screen",
+      "kind": "behavior",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/**"
+      ],
+      "seam": "The Join button and the call screen on the emulator",
+      "risk": "R2",
+      "checks": [
+        "verify",
+        "G3.review"
+      ],
+      "checksWhy": "Adds native WebRTC dependencies and camera and microphone permissions; one review by another model, and a run on the emulator (the not-set-up message without keys)",
       "surface": [
         "mobile"
       ]

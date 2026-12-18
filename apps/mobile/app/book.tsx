@@ -29,7 +29,7 @@ type Mode = "clinic" | "video";
 
 /** The consent an online consultation needs, in the patient's words. */
 const CONSENT_TEXT =
-  "I agree to a video consultation. The doctor may ask me to visit the clinic if needed.";
+  "I agree to an online consultation. The doctor may ask me to visit the clinic if needed.";
 
 /** Read the mode param, defaulting to a clinic visit. */
 function readMode(value: string | undefined): Mode {

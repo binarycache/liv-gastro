@@ -241,7 +241,7 @@ export default function AppointmentsScreen() {
           <Pressable style={[styles.joinBtn, styles.btnDisabled]} disabled>
             <Ionicons name="videocam-outline" size={16} color="#fff" />
             <View>
-              <Text style={styles.joinText}>Join video</Text>
+              <Text style={styles.joinText}>Join consultation</Text>
               <Text style={styles.joinHint}>
                 {a.videoOpensAt
                   ? `Opens at ${formatClinicTime(a.videoOpensAt)}`

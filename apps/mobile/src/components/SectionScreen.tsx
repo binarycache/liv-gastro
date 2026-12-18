@@ -29,7 +29,7 @@ function initials(name: string) {
 
 /**
  * One clinic section: its name and tagline, the doctors who work in it, what it
- * treats, and the two ways to book (a clinic visit or a video consult).
+ * treats, and the two ways to book (a clinic visit or an online consultation).
  * Shared by the three section tabs.
  */
 export function SectionScreen({ departmentId }: Props) {
@@ -95,7 +95,6 @@ export function SectionScreen({ departmentId }: Props) {
   }
 
   const doctors = department.doctors ?? [];
-  const first = doctors[0];
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -135,6 +134,20 @@ export function SectionScreen({ departmentId }: Props) {
                     Reg. no. {doctor.registrationNumber}
                   </Text>
                 ) : null}
+                <View style={styles.actions}>
+                  <Pressable
+                    style={[styles.primaryBtn, styles.actionBtn]}
+                    onPress={() => openBooking(doctor, "clinic")}
+                  >
+                    <Text style={styles.primaryBtnText}>Book clinic visit</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.secondaryBtn, styles.actionBtn]}
+                    onPress={() => openBooking(doctor, "video")}
+                  >
+                    <Text style={styles.secondaryBtnText}>Book online consultation</Text>
+                  </Pressable>
+                </View>
               </View>
             </View>
           );
@@ -154,21 +167,7 @@ export function SectionScreen({ departmentId }: Props) {
         </View>
       )}
 
-      <Pressable
-        style={[styles.primaryBtn, !first && styles.btnDisabled]}
-        disabled={!first}
-        onPress={() => first && openBooking(first, "clinic")}
-      >
-        <Text style={styles.primaryBtnText}>Book clinic visit</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.secondaryBtn, !first && styles.btnDisabled]}
-        disabled={!first}
-        onPress={() => first && openBooking(first, "video")}
-      >
-        <Text style={styles.secondaryBtnText}>Book video consult</Text>
-      </Pressable>
-      {!first ? (
+      {doctors.length === 0 ? (
         <Text style={styles.muted}>Booking opens when a doctor joins this section.</Text>
       ) : null}
     </ScrollView>
@@ -236,6 +235,14 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   conditionText: { color: colors.navy, fontSize: 13, fontWeight: "600" },
+  actions: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 14,
+  },
+  actionBtn: { justifyContent: "center", flexGrow: 1, flexBasis: 150, marginTop: 0, paddingHorizontal: 10 },
   primaryBtn: {
     marginTop: 22,
     backgroundColor: colors.teal,
@@ -243,7 +250,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
   },
-  primaryBtnText: { color: "#fff", fontWeight: "800" },
+  primaryBtnText: { color: "#fff", fontWeight: "800", textAlign: "center" },
   secondaryBtn: {
     marginTop: 10,
     backgroundColor: "#fff",
@@ -253,8 +260,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
   },
-  secondaryBtnText: { color: colors.navy, fontWeight: "800" },
-  btnDisabled: { opacity: 0.45 },
+  secondaryBtnText: { color: colors.navy, fontWeight: "800", textAlign: "center" },
   empty: {
     backgroundColor: "#fff",
     borderRadius: 16,
