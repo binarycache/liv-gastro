@@ -1,0 +1,59 @@
+# Read by EAS CLI from the root of the git repository, and used INSTEAD of every
+# .gitignore file (Expo: "How EAS CLI uploads your project"). So the git ignores
+# are repeated here, and then everything the mobile build does not need is left
+# out. Build with: cd apps/mobile, then eas build. No secrets live in this file.
+
+# Dependencies and generated folders (installed or generated on the build server)
+node_modules/
+/apps/mobile/android/
+/apps/mobile/ios/
+/apps/mobile/.expo/
+/apps/mobile/dist/
+/apps/mobile/web-build/
+/apps/mobile/.kotlin/
+/apps/mobile/expo-env.d.ts
+/.next/
+/out/
+/build
+.vercel
+
+# Secrets and signing files: never uploaded (EAS keeps its own credentials)
+.env*
+!.env.example
+.neon-key
+client_secret*.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Build output, logs and caches
+*.apk
+*.aab
+*.log
+*.tsbuildinfo
+*.orig.*
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+
+# Not needed to build the mobile app
+/apps/web/
+/docs/
+/store/
+/.agent-specs/
+/.agent-conversation/
+/.agent-memory/
+/.claude/
+/.codex/
+/.cursor/
+/.gitnexus/
+/.impeccable/
+/.mcp.json
+/opencode.json
+/apps/mobile/.claude/
