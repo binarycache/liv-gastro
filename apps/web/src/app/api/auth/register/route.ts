@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { store } from "@/lib/store";
+import { accountState } from "@/lib/account-deletion";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,12 @@ export async function POST(req: Request) {
   }
 
   const existing = await store.getUserByEmail(email);
+  if (existing && accountState(existing) === "pending") {
+    return NextResponse.json(
+      { error: "This account is scheduled for deletion. Sign in to keep it." },
+      { status: 409 }
+    );
+  }
   if (existing) {
     return NextResponse.json(
       { error: "An account with this email already exists." },

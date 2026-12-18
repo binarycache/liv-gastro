@@ -37,7 +37,7 @@ const SLOT_ORDER = [
 ] as const;
 
 /** The statuses a visit can still act from; anything else is final. */
-const LIVE_STATUSES = ["pending", "confirmed"];
+export const LIVE_STATUSES = ["pending", "confirmed"];
 
 /**
  * Run an appointment action in one transaction. A refusal is thrown inside so
@@ -47,8 +47,15 @@ const LIVE_STATUSES = ["pending", "confirmed"];
 async function runAction(
   work: (tx: Prisma.TransactionClient) => Promise<Appointment | null>
 ): Promise<ActionResult> {
+  return asResult(() => prisma.$transaction(work));
+}
+
+/** Turn a refusal thrown by an action into a plain result; anything else is a real error. */
+async function asResult(
+  run: () => Promise<Appointment | null>
+): Promise<ActionResult> {
   try {
-    const appointment = await prisma.$transaction(work);
+    const appointment = await run();
     if (!appointment) {
       return { ok: false, reason: "conflict", message: "Appointment not found." };
     }
@@ -59,6 +66,35 @@ async function runAction(
     }
     throw err;
   }
+}
+
+/**
+ * Cancel a visit inside the caller's transaction: the status moves only from a
+ * live state on the slot it still holds, and that slot is freed in the same
+ * transaction. This is the only code that frees a slot for a cancelled visit;
+ * the cancel route and the account deletion both run it.
+ */
+async function cancelWithin(
+  tx: Prisma.TransactionClient,
+  id: string
+): Promise<Appointment | null> {
+  const appt = await tx.appointment.findUnique({ where: { id } });
+  if (!appt) throw new ActionError("conflict", "Appointment not found.");
+  const moved = await tx.appointment.updateMany({
+    where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
+    data: { status: "cancelled" },
+  });
+  if (moved.count === 0) {
+    throw new ActionError(
+      "conflict",
+      "This appointment can no longer be cancelled."
+    );
+  }
+  await tx.scheduleSlot.updateMany({
+    where: { id: appt.slotId },
+    data: { booked: false },
+  });
+  return tx.appointment.findUnique({ where: { id } });
 }
 
 export const store = {
@@ -234,25 +270,16 @@ export const store = {
    * a reschedule racing means exactly one of them wins.
    */
   cancelAppointment: async (id: string): Promise<ActionResult> =>
-    runAction(async (tx) => {
-      const appt = await tx.appointment.findUnique({ where: { id } });
-      if (!appt) throw new ActionError("conflict", "Appointment not found.");
-      const moved = await tx.appointment.updateMany({
-        where: { id, slotId: appt.slotId, status: { in: LIVE_STATUSES } },
-        data: { status: "cancelled" },
-      });
-      if (moved.count === 0) {
-        throw new ActionError(
-          "conflict",
-          "This appointment can no longer be cancelled."
-        );
-      }
-      await tx.scheduleSlot.updateMany({
-        where: { id: appt.slotId },
-        data: { booked: false },
-      });
-      return tx.appointment.findUnique({ where: { id } });
-    }),
+    runAction((tx) => cancelWithin(tx, id)),
+  /**
+   * The same cancel, run inside a transaction the caller already opened (the
+   * account deletion cancels every upcoming visit in one). A refusal comes
+   * back as a result and writes nothing, so the caller's transaction goes on.
+   */
+  cancelAppointmentWithin: async (
+    tx: Prisma.TransactionClient,
+    id: string
+  ): Promise<ActionResult> => asResult(() => cancelWithin(tx, id)),
   /**
    * Move a visit to another slot of the same doctor. The new slot is claimed
    * with the same conditional update as a booking; the old slot is freed only

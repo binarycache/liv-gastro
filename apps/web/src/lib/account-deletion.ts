@@ -1,0 +1,255 @@
+import type { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
+import { slotStart } from "./slot-time";
+import { LIVE_STATUSES, store } from "./store";
+
+/**
+ * Account deletion, in one place. A patient asks; the account is pending for
+ * 30 days (they can keep it by signing in again); the daily purge then erases
+ * it. The visit and plan records stay 365 days with no login attached, then
+ * go too. Every writer (the request route, the sign-in routes, the purge)
+ * goes through the functions below, and each takes the clock as an argument
+ * so a test can set the time.
+ */
+
+/** Days a patient has to change their mind. */
+export const GRACE_DAYS = 30;
+/** Days a visit or plan record is kept after the visit date or plan end date. */
+export const RECORD_RETENTION_DAYS = 365;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A request or an erase runs a few queries per visit and plan row, so the
+ * transaction gets longer than Prisma's 5 second default.
+ */
+const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
+/** Where an account is in its life; an erased account has no row. */
+export type AccountState = "active" | "pending" | "erased";
+
+type DeletionDates = {
+  deletionRequestedAt?: Date | null;
+  deletionDueAt?: Date | null;
+};
+
+/**
+ * The state of a user row (null for no row). Either date set counts as
+ * pending, so a half-written row is signed out rather than treated as active.
+ */
+export function accountState(row: DeletionDates | null | undefined): AccountState {
+  if (!row) return "erased";
+  return row.deletionRequestedAt || row.deletionDueAt ? "pending" : "active";
+}
+
+/** The date the grace period ends for a request made at `requestedAt`. */
+export function dueDateFor(requestedAt: Date): Date {
+  return new Date(requestedAt.getTime() + GRACE_DAYS * DAY_MS);
+}
+
+/** True when the account is pending and its grace period has ended. */
+export function isDue(row: DeletionDates, now: Date): boolean {
+  return Boolean(row.deletionDueAt) && row.deletionDueAt!.getTime() <= now.getTime();
+}
+
+/**
+ * When a record goes: the day of the visit or plan end ("YYYY-MM-DD") plus 365
+ * days. A date that cannot be read keeps the record 365 days from `now`
+ * instead, so it is never erased early.
+ */
+export function retainUntilFor(day: string, now: Date): Date {
+  const start = Date.parse(String(day).slice(0, 10) + "T00:00:00.000Z");
+  const base = Number.isNaN(start) ? now.getTime() : start;
+  return new Date(base + RECORD_RETENTION_DAYS * DAY_MS);
+}
+
+export type DeletionRequestResult =
+  | { ok: true; deletionDueAt: Date }
+  | { ok: false; reason: "not-found" | "not-patient" };
+
+/**
+ * Start the grace period for a patient, all in one transaction: both dates,
+ * every device signed out (the token version rises), every upcoming visit
+ * cancelled through the one cancel path (its slot is free again; a paid visit
+ * keeps its payment status), and every unpaid plan request cancelled.
+ *
+ * The first write is the guard: it changes the row only while no request is
+ * pending, so two requests at once raise the token version once, and a second
+ * request changes nothing and gets the same date back.
+ */
+export async function requestAccountDeletion(
+  userId: string,
+  now: Date
+): Promise<DeletionRequestResult> {
+  const dueAt = dueDateFor(now);
+  return prisma.$transaction(async (tx): Promise<DeletionRequestResult> => {
+    const claimed = await tx.user.updateMany({
+      where: { id: userId, role: "PATIENT", deletionRequestedAt: null },
+      data: {
+        deletionRequestedAt: now,
+        deletionDueAt: dueAt,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    const row = await tx.user.findUnique({ where: { id: userId } });
+    if (!row) return { ok: false, reason: "not-found" };
+    if (row.role !== "PATIENT") return { ok: false, reason: "not-patient" };
+    if (claimed.count === 0) {
+      return {
+        ok: true,
+        deletionDueAt:
+          row.deletionDueAt ?? dueDateFor(row.deletionRequestedAt ?? now),
+      };
+    }
+    await cancelUpcomingVisits(tx, userId, now);
+    await tx.subscription.updateMany({
+      where: {
+        patientUserId: userId,
+        status: "pending",
+        paymentStatus: { not: "paid" },
+      },
+      data: { status: "cancelled" },
+    });
+    return { ok: true, deletionDueAt: dueAt };
+  }, TRANSACTION_OPTIONS);
+}
+
+/**
+ * Cancel the patient's visits that have not started (slot date and time are
+ * clinic time). Each goes through the store's cancel, so the slot is freed by
+ * the same code as an ordinary cancel. A visit that someone else changed in
+ * the meantime is no longer live and is left alone.
+ */
+async function cancelUpcomingVisits(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date
+): Promise<void> {
+  const live = await tx.appointment.findMany({
+    where: { patientUserId: userId, status: { in: LIVE_STATUSES } },
+    include: { slot: { select: { date: true, time: true } } },
+  });
+  for (const visit of live) {
+    const start = visit.slot
+      ? slotStart(visit.slot.date, visit.slot.time).getTime()
+      : Number.NaN;
+    // A time that cannot be read is cancelled too: no live visit may remain.
+    const started = !Number.isNaN(start) && start < now.getTime();
+    if (started) continue;
+    await store.cancelAppointmentWithin(tx, visit.id);
+  }
+}
+
+/**
+ * Keep the account: clear both dates. Called only after the person proved who
+ * they are (the right password, or Google). True when the account was pending.
+ */
+export async function restoreAccountIfPending(userId: string): Promise<boolean> {
+  const restored = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      OR: [
+        { deletionRequestedAt: { not: null } },
+        { deletionDueAt: { not: null } },
+      ],
+    },
+    data: { deletionRequestedAt: null, deletionDueAt: null },
+  });
+  return restored.count > 0;
+}
+
+export type PurgeCounts = {
+  erasedAccounts: number;
+  erasedVisits: number;
+  erasedPlans: number;
+};
+
+/** Thrown inside an erase transaction to roll it back when the account is no longer due. */
+class NotDue extends Error {}
+
+/**
+ * Erase one due patient in its own transaction: their visit and plan rows lose
+ * the login and get retainUntil, then the user row goes. The last write only
+ * deletes a row that is still a patient and still due, so a person who signed
+ * in again a moment ago keeps the account and the whole transaction rolls back.
+ * True when the account was erased.
+ */
+async function eraseAccount(id: string, now: Date): Promise<boolean> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const row = await tx.user.findUnique({ where: { id } });
+      if (!row || row.role !== "PATIENT" || !isDue(row, now)) throw new NotDue();
+
+      const visits = await tx.appointment.findMany({
+        where: { patientUserId: id },
+        include: { slot: { select: { date: true } } },
+      });
+      for (const visit of visits) {
+        await tx.appointment.update({
+          where: { id: visit.id },
+          data: {
+            patientUserId: null,
+            retainUntil: retainUntilFor(visit.slot?.date ?? "", now),
+          },
+        });
+      }
+      const plans = await tx.subscription.findMany({
+        where: { patientUserId: id },
+      });
+      for (const plan of plans) {
+        await tx.subscription.update({
+          where: { id: plan.id },
+          data: {
+            patientUserId: null,
+            retainUntil: retainUntilFor(plan.endDate, now),
+          },
+        });
+      }
+
+      const gone = await tx.user.deleteMany({
+        where: { id, role: "PATIENT", deletionDueAt: { lte: now } },
+      });
+      if (gone.count !== 1) throw new NotDue();
+    }, TRANSACTION_OPTIONS);
+    return true;
+  } catch (err) {
+    if (err instanceof NotDue) return false;
+    // Never the error text or the account: both can carry patient data.
+    const code = (err as { code?: unknown } | null)?.code;
+    console.error(
+      "purge-accounts: one account could not be erased",
+      typeof code === "string" ? code : "unknown"
+    );
+    return false;
+  }
+}
+
+/**
+ * The daily purge. Erases every patient whose grace period has ended, one
+ * transaction each so one failure leaves the others alone, then deletes the
+ * visit and plan records whose retention date has passed. Only rows with a
+ * retainUntil are ever selected: a booking made without an account has none
+ * and is never touched. Running it again straight away changes nothing.
+ */
+export async function purgeAccounts(now: Date): Promise<PurgeCounts> {
+  const due = await prisma.user.findMany({
+    where: { role: "PATIENT", deletionDueAt: { lte: now } },
+    select: { id: true },
+  });
+  let erasedAccounts = 0;
+  for (const { id } of due) {
+    if (await eraseAccount(id, now)) erasedAccounts += 1;
+  }
+
+  const visits = await prisma.appointment.deleteMany({
+    where: { patientUserId: null, retainUntil: { lte: now } },
+  });
+  const plans = await prisma.subscription.deleteMany({
+    where: { patientUserId: null, retainUntil: { lte: now } },
+  });
+  return {
+    erasedAccounts,
+    erasedVisits: visits.count,
+    erasedPlans: plans.count,
+  };
+}

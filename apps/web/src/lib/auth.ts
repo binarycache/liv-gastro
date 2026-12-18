@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import { store } from "./store";
+import { accountState, restoreAccountIfPending } from "./account-deletion";
 
 const googleConfigured =
   Boolean(process.env.GOOGLE_CLIENT_ID) &&
@@ -27,6 +28,10 @@ export const authOptions: NextAuthOptions = {
           user.passwordHash
         );
         if (!ok) return null;
+        // The right password while the account waits to be deleted keeps it.
+        if (accountState(user) === "pending") {
+          await restoreAccountIfPending(user.id);
+        }
         return {
           id: user.id,
           email: user.email,
@@ -62,8 +67,14 @@ export const authOptions: NextAuthOptions = {
           role: "PATIENT",
           image: user.image ?? undefined,
         });
-      } else if (user.image && !existing.image) {
-        await store.updateUser(existing.id, { image: user.image });
+      } else {
+        if (user.image && !existing.image) {
+          await store.updateUser(existing.id, { image: user.image });
+        }
+        // Signing in with Google while the account waits to be deleted keeps it.
+        if (accountState(existing) === "pending") {
+          await restoreAccountIfPending(existing.id);
+        }
       }
 
       user.id = existing.id;

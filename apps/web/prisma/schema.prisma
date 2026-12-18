@@ -20,6 +20,10 @@ model User {
   createdAt    DateTime @default(now())
   /// Raised when the password changes; a mobile token carries the value it was signed with.
   tokenVersion Int      @default(0)
+  /// Set when the patient asks to delete the account; null while the account is active.
+  deletionRequestedAt DateTime?
+  /// The day the daily purge may erase the account (30 days after the request); written together with deletionRequestedAt.
+  deletionDueAt       DateTime?
 
   appointments  Appointment[]
   subscriptions Subscription[]
@@ -118,6 +122,8 @@ model Appointment {
   razorpayOrderId   String?
   razorpayPaymentId String?
   createdAt     DateTime @default(now())
+  /// Set when the account is erased and the visit is detached from it; the record goes after this date. Null for every other visit.
+  retainUntil   DateTime?
 
   @@index([doctorId])
   @@index([patientUserId])
@@ -144,6 +150,8 @@ model Subscription {
   razorpayOrderId   String?
   razorpayPaymentId String?
   createdAt     DateTime @default(now())
+  /// Set when the account is erased and the plan row is detached from it; the record goes after this date. Null for every other plan row.
+  retainUntil   DateTime?
 
   @@index([patientUserId])
   @@index([razorpayOrderId])

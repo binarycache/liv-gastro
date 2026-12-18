@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth";
 import { store } from "./store";
+import { accountState } from "./account-deletion";
 
 export type MobileUser = {
   id: string;
@@ -102,8 +103,9 @@ function asVersion(value: unknown): number {
  * The one place that decides who a request is, for the Bearer token and the
  * web cookie alike. The credential proves who signed in and under which token
  * version; the database says what that person may do now. A missing row or a
- * version that differs from the row's (the password changed since sign-in)
- * refuses the request, and role and doctor link come from the row.
+ * version that differs from the row's (the password changed since sign-in), or
+ * an account waiting to be deleted, refuses the request; role and doctor link
+ * come from the row.
  */
 async function userForCredential(
   id: string,
@@ -112,6 +114,8 @@ async function userForCredential(
   const row = await store.getUserById(id);
   if (!row) return null;
   if (asVersion(row.tokenVersion) !== asVersion(credentialVersion)) return null;
+  // An account waiting to be deleted is signed out on every route.
+  if (accountState(row) !== "active") return null;
   return {
     id: row.id,
     email: row.email,
