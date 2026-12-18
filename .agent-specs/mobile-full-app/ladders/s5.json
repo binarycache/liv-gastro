@@ -1,0 +1,26 @@
+{
+  "subtask": "s5",
+  "checkpoints": [
+    {
+      "id": "s5.c1",
+      "title": "Visual polish of every new app screen",
+      "kind": "polish",
+      "bug": false,
+      "ui": true,
+      "uiPaths": [
+        "apps/mobile/app/**",
+        "apps/mobile/src/components/**"
+      ],
+      "seam": "The app screens on the emulator against DESIGN.md and the existing screens",
+      "risk": "R2",
+      "checks": [
+        "tests",
+        "G1"
+      ],
+      "checksWhy": "Visual only: the existing suite stays green (baseline green); G2 survey and re-check by a calibrated visual reviewer run on every polish row; no verify step because behaviour was proved on s4.c1 and the G2 screenshots are taken on the emulator",
+      "surface": [
+        "mobile"
+      ]
+    }
+  ]
+}
